@@ -4,13 +4,13 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     ports:
-      - "8787:8787"
+      - "8788:8787"
     environment:
       - PORT=8787
       - DATABASE_URL=/app/data/ats.db
       - TURSO_DATABASE_URL=${TURSO_DATABASE_URL:-}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN:-}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-AQ.Ab8RN6KXVlIbx-KHIuho0vFz37iFTLlDE7Jn9Qj1AgGCEpEyOQ}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-4-hydrogen}
     volumes:
       - ats_data:/app/data
@@ -21,7 +21,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       - PORT=3000
       - BACKEND_URL=http://backend:8787
