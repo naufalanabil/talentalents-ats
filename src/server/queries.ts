@@ -12,6 +12,44 @@ import type {
   RequirementEvaluation,
 } from '../lib/types.ts';
 
+type CacheEntry<T> = {
+  expiresAt: number;
+  value: T;
+};
+
+const QUERY_CACHE = new Map<string, CacheEntry<unknown>>();
+const DEFAULT_TTL_MS = 15_000;
+
+function getCached<T>(key: string): T | null {
+  const entry = QUERY_CACHE.get(key) as CacheEntry<T> | undefined;
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    QUERY_CACHE.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCached<T>(key: string, value: T, ttlMs = DEFAULT_TTL_MS): T {
+  QUERY_CACHE.set(key, {
+    expiresAt: Date.now() + ttlMs,
+    value,
+  });
+  return value;
+}
+
+export function invalidateQueryCache(prefix?: string): void {
+  if (!prefix) {
+    QUERY_CACHE.clear();
+    return;
+  }
+  for (const key of QUERY_CACHE.keys()) {
+    if (key.startsWith(prefix)) {
+      QUERY_CACHE.delete(key);
+    }
+  }
+}
+
 function safeJsonParse<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -47,6 +85,12 @@ function summarizeApps(
 }
 
 export async function listJobSummaries(database: AtsDatabase): Promise<JobSummary[]> {
+  const cacheKey = 'jobs:summaries';
+  const cached = getCached<JobSummary[]>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const [allJobs, allReqs, allApps] = await Promise.all([
     database.select().from(jobs),
     database.select().from(jobRequirements).orderBy(asc(jobRequirements.sortOrder)),
@@ -83,7 +127,7 @@ export async function listJobSummaries(database: AtsDatabase): Promise<JobSummar
 
   const sortedJobs = [...allJobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  return sortedJobs.map((job) => ({
+  const summaries: JobSummary[] = sortedJobs.map((job) => ({
     id: job.id,
     title: job.title,
     description: job.description,
@@ -91,12 +135,20 @@ export async function listJobSummaries(database: AtsDatabase): Promise<JobSummar
     requirements: reqsByJobId.get(job.id) ?? [],
     stats: summarizeApps(appsByJobId.get(job.id) ?? []),
   }));
+
+  return setCached(cacheKey, summaries);
 }
 
 export async function getJobSummaryById(
   database: AtsDatabase,
   jobId: string
 ): Promise<JobSummary | null> {
+  const cacheKey = `job:${jobId}`;
+  const cached = getCached<JobSummary | null>(cacheKey);
+  if (cached !== null) {
+    return cached;
+  }
+
   const [job] = await database.select().from(jobs).where(eq(jobs.id, jobId));
   if (!job) {
     return null;
@@ -117,7 +169,7 @@ export async function getJobSummaryById(
       .where(eq(applications.jobId, jobId)),
   ]);
 
-  return {
+  const summary: JobSummary = {
     id: job.id,
     title: job.title,
     description: job.description,
@@ -130,6 +182,8 @@ export async function getJobSummaryById(
     })),
     stats: summarizeApps(jobApps),
   };
+
+  return setCached(cacheKey, summary);
 }
 
 export async function listHrApplicationsForJob(
@@ -137,6 +191,15 @@ export async function listHrApplicationsForJob(
   jobId: string,
   options?: { statusFilter?: string; search?: string }
 ): Promise<ApplicationListItem[] | null> {
+  const normalizedSearch = (options?.search || '').trim().toLowerCase();
+  const statusKey = options?.statusFilter ?? '';
+  const cacheKey = `hr-apps:${jobId}:${statusKey}:${normalizedSearch}`;
+
+  const cached = getCached<ApplicationListItem[] | null>(cacheKey);
+  if (cached !== null) {
+    return cached;
+  }
+
   const [job] = await database.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
   if (!job) {
     return null;
@@ -147,19 +210,16 @@ export async function listHrApplicationsForJob(
     .from(applications)
     .where(eq(applications.jobId, jobId));
 
-  const statusFilter = options?.statusFilter;
-  const search = (options?.search || '').trim().toLowerCase();
-
   const items: ApplicationListItem[] = [];
   for (const row of rows) {
-    if (statusFilter === 'failed' && row.analysisStatus !== 'failed') {
+    if (statusKey === 'failed' && row.analysisStatus !== 'failed') {
       continue;
     }
     if (
-      (statusFilter === 'new' ||
-        statusFilter === 'shortlisted' ||
-        statusFilter === 'rejected') &&
-      row.status !== statusFilter
+      (statusKey === 'new' ||
+        statusKey === 'shortlisted' ||
+        statusKey === 'rejected') &&
+      row.status !== statusKey
     ) {
       continue;
     }
@@ -167,11 +227,11 @@ export async function listHrApplicationsForJob(
     const profile = safeJsonParse<CandidateProfile>(row.aiProfileJson);
     const reqEvals = safeJsonParse<RequirementEvaluation[]>(row.aiRequirementsJson) ?? [];
 
-    if (search) {
+    if (normalizedSearch) {
       const matched =
-        row.candidateName.toLowerCase().includes(search) ||
-        row.candidateEmail.toLowerCase().includes(search) ||
-        (profile?.skills.some((s) => s.toLowerCase().includes(search)) ?? false);
+        row.candidateName.toLowerCase().includes(normalizedSearch) ||
+        row.candidateEmail.toLowerCase().includes(normalizedSearch) ||
+        (profile?.skills.some((s) => s.toLowerCase().includes(normalizedSearch)) ?? false);
       if (!matched) {
         continue;
       }
@@ -201,13 +261,20 @@ export async function listHrApplicationsForJob(
     });
   }
 
-  return sortApplicationsForHr(items);
+  const sorted = sortApplicationsForHr(items);
+  return setCached(cacheKey, sorted);
 }
 
 export async function getHrApplicationDetailById(
   database: AtsDatabase,
   appId: string
 ): Promise<ApplicationDetail | null> {
+  const cacheKey = `hr-app-detail:${appId}`;
+  const cached = getCached<ApplicationDetail | null>(cacheKey);
+  if (cached !== null) {
+    return cached;
+  }
+
   const [row] = await database
     .select()
     .from(applications)
@@ -220,6 +287,13 @@ export async function getHrApplicationDetailById(
   const [job] = await database.select().from(jobs).where(eq(jobs.id, row.jobId));
   const profile = safeJsonParse<CandidateProfile>(row.aiProfileJson);
   const reqEvals = safeJsonParse<RequirementEvaluation[]>(row.aiRequirementsJson);
+
+  let metCount = 0;
+  if (reqEvals) {
+    for (const r of reqEvals) {
+      if (r.verdict === 'met') metCount += 1;
+    }
+  }
 
   const analysis: AiAnalysisOutput | null =
     row.analysisStatus === 'completed' &&
@@ -235,7 +309,7 @@ export async function getHrApplicationDetailById(
         }
       : null;
 
-  return {
+  const detail: ApplicationDetail = {
     id: row.id,
     jobId: row.jobId,
     jobTitle: job?.title ?? 'Lowongan',
@@ -250,10 +324,12 @@ export async function getHrApplicationDetailById(
     aiScore: row.aiScore,
     aiSummary: row.aiSummary,
     profile,
-    requirementsMetCount: reqEvals?.filter((r) => r.verdict === 'met').length ?? 0,
+    requirementsMetCount: metCount,
     requirementsTotalCount: reqEvals?.length ?? 0,
     createdAt: row.createdAt,
     analyzedAt: row.analyzedAt,
     analysis,
   };
+
+  return setCached(cacheKey, detail);
 }
