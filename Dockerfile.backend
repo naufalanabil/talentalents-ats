@@ -8,7 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi \
+    && apt-get purge -y --auto-remove python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY tsconfig.json drizzle.config.ts ./
 COPY src ./src
@@ -21,5 +23,9 @@ EXPOSE 8787
 ENV NODE_ENV=production
 ENV PORT=8787
 ENV DATABASE_URL=/app/data/ats.db
+ENV TURSO_DATABASE_URL=""
+ENV TURSO_AUTH_TOKEN=""
+ENV GEMINI_API_KEY=""
+ENV GEMINI_MODEL="gemini-4-hydrogen"
 
 CMD ["./node_modules/.bin/tsx", "src/server/standalone.ts"]
