@@ -38,6 +38,7 @@ export const applications = sqliteTable('applications', {
   aiSummary: text('ai_summary'),
   aiProfileJson: text('ai_profile_json'),
   aiRequirementsJson: text('ai_requirements_json'),
+  aiModel: text('ai_model'),
   analyzedAt: text('analyzed_at'),
   createdAt: text('created_at').notNull(),
 });

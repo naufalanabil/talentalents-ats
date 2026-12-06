@@ -7,6 +7,8 @@ Sistem memiliki dua antarmuka terpisah berdasarkan route:
 - **Portal Kandidat (`/jobs`, `/jobs/:id`)**: Kandidat dapat melihat daftar lowongan, membaca deskripsi dan persyaratan pekerjaan (`must` dan `nice`), serta mengirim lamaran dengan mengunggah CV dalam format PDF. Hasil evaluasi AI tidak ditampilkan kepada kandidat.
 - **Portal HR (`/hr`, `/hr/jobs/new`, `/hr/jobs/:id`, `/hr/applications/:id`)**: HR dapat membuat lowongan, melihat daftar kandidat berdasarkan skor kecocokan, memfilter status lamaran, melihat bukti kecocokan setiap requirement, mengubah status kandidat (`new` menjadi `shortlisted` atau `rejected`), serta menjalankan ulang analisis AI apabila sebelumnya gagal.
 
+Skor kecocokan 0–100 dan penilaian persyaratan merupakan hasil bantuan AI, bukan keputusan otomatis atau jaminan akurasi. HR harus memeriksa CV asli dan bukti yang ditampilkan sebelum mengambil keputusan. Model AI yang digunakan untuk analisis tersimpan bersama hasilnya untuk membantu peninjauan.
+
 ## Stack Teknologi
 
 | Bagian | Teknologi |

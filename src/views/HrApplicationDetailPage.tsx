@@ -300,12 +300,26 @@ export function HrApplicationDetailPage({ initialApp }: { initialApp?: Applicati
                         requirements={app.analysis.requirements}
                       />
                       <div className="self-start text-right">
+                        <p className="text-xs font-semibold text-indigo-800">Skor bantuan AI</p>
                         <AnalysisStatusLabel status={app.analysisStatus} />
                         <p className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
                           {app.requirementsMetCount}/{app.requirementsTotalCount} total terpenuhi
                         </p>
                       </div>
                     </div>
+
+                    <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
+                      Skor dan penilaian dibuat AI sebagai bahan bantu, bukan keputusan otomatis.
+                      Verifikasi CV asli dan bukti tiap persyaratan sebelum mengambil keputusan.
+                    </p>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Model: {app.aiModel ?? 'Tidak tercatat untuk analisis sebelumnya'} ·
+                      {' '}Dianalisis: {app.analyzedAt
+                        ? new Date(app.analyzedAt).toLocaleString('id-ID', {
+                            timeZone: 'Asia/Jakarta',
+                          })
+                        : '—'}
+                    </p>
 
                     <div className="mt-5">
                       <h2 className="font-display text-sm font-semibold text-indigo-950">
@@ -381,7 +395,8 @@ export function HrApplicationDetailPage({ initialApp }: { initialApp?: Applicati
                     Penilaian Per Requirement &amp; Bukti CV
                   </h2>
                   <p className="mt-0.5 text-xs text-indigo-100">
-                    Setiap penilaian disertai kutipan fakta langsung dari teks CV kandidat untuk verifikasi HR.
+                    Bukti yang dipilih AI dari teks CV; bukan kutipan terverifikasi otomatis.
+                    Periksa kembali pada CV asli.
                   </p>
                 </div>
 

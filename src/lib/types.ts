@@ -44,6 +44,7 @@ export interface AiAnalysisOutput {
   requirements: RequirementEvaluation[];
   summary: string;
   score: number;
+  model?: string;
 }
 
 export interface ApplicationListItem {
@@ -55,6 +56,7 @@ export interface ApplicationListItem {
   status: ApplicationStatus;
   analysisStatus: AnalysisStatus;
   analysisError: string | null;
+  aiModel: string | null;
   aiScore: number | null;
   aiSummary: string | null;
   profile: CandidateProfile | null;

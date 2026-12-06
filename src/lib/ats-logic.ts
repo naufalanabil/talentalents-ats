@@ -151,8 +151,8 @@ function normalizeText(value: string): string {
 }
 
 /**
- * Parses, schema-validates, aligns requirement types, and applies scoring guardrails
- * so HR always receives trustworthy, calibrated output.
+ * Parses and validates model output, aligns it to job requirements, and caps scores
+ * when required criteria are missing. These guardrails do not verify factual accuracy.
  */
 export function parseAndValidateAnalysisOutput(
   rawText: string,

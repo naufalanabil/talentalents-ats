@@ -34,6 +34,7 @@ function buildSuccessAnalyzer(): CvAnalyzer {
         })),
         summary: 'Kandidat sangat cocok berdasarkan pengalaman React dan TypeScript.',
         score: 91,
+        model: 'gemini-test',
       };
     },
   };
@@ -46,6 +47,40 @@ function buildFailingAnalyzer(): CvAnalyzer {
     },
   };
 }
+
+test('ensureSchema adds AI model provenance to existing application databases', async () => {
+  const { client } = createDatabase(':memory:');
+  try {
+    await client.execute(`
+      CREATE TABLE applications (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        candidate_name TEXT NOT NULL,
+        candidate_email TEXT NOT NULL,
+        cv_filename TEXT NOT NULL,
+        cv_file_size INTEGER NOT NULL,
+        cv_text TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new', 'shortlisted', 'rejected')),
+        analysis_status TEXT NOT NULL DEFAULT 'pending' CHECK(analysis_status IN ('pending', 'completed', 'failed')),
+        analysis_error TEXT,
+        ai_score INTEGER,
+        ai_summary TEXT,
+        ai_profile_json TEXT,
+        ai_requirements_json TEXT,
+        analyzed_at TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+
+    await ensureSchema(client);
+    await ensureSchema(client);
+
+    const columns = await client.execute('PRAGMA table_info(applications)');
+    assert.equal(columns.rows.filter((column) => column.name === 'ai_model').length, 1);
+  } finally {
+    client.close();
+  }
+});
 
 test('HR can create a job with Zod validation and list it', async () => {
   const { db, client } = createDatabase(':memory:');
@@ -196,11 +231,18 @@ test('Failed AI analysis still saves application and HR can re-run analysis and 
     const reanalyzeJson = (await reanalyzeRes.json()) as {
       ok: boolean;
       analysisStatus: string;
-      analysis: { score: number };
+      analysis: { score: number; model: string };
     };
     assert.equal(reanalyzeJson.ok, true);
     assert.equal(reanalyzeJson.analysisStatus, 'completed');
     assert.equal(reanalyzeJson.analysis.score, 91);
+    assert.equal(reanalyzeJson.analysis.model, 'gemini-test');
+
+    const updatedDetailRes = await app.request(`/api/hr/applications/${newAppId}`);
+    const updatedDetailJson = (await updatedDetailRes.json()) as {
+      application: { aiModel: string | null };
+    };
+    assert.equal(updatedDetailJson.application.aiModel, 'gemini-test');
 
     // HR updates status to shortlisted
     const statusRes = await app.request(`/api/hr/applications/${newAppId}/status`, {

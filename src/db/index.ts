@@ -98,10 +98,23 @@ export async function ensureSchema(client: Client): Promise<void> {
       ai_summary TEXT,
       ai_profile_json TEXT,
       ai_requirements_json TEXT,
+      ai_model TEXT,
       analyzed_at TEXT,
       created_at TEXT NOT NULL
     )
   `);
+
+  const applicationColumns = await client.execute('PRAGMA table_info(applications)');
+  if (!applicationColumns.rows.some((column) => column.name === 'ai_model')) {
+    try {
+      await client.execute('ALTER TABLE applications ADD COLUMN ai_model TEXT');
+    } catch (error) {
+      const refreshedColumns = await client.execute('PRAGMA table_info(applications)');
+      if (!refreshedColumns.rows.some((column) => column.name === 'ai_model')) {
+        throw error;
+      }
+    }
+  }
 
   await client.execute(
     'CREATE INDEX IF NOT EXISTS idx_job_requirements_job_id ON job_requirements(job_id)'

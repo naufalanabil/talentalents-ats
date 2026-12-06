@@ -219,6 +219,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       status: 'new',
       analysisStatus: 'pending',
       analysisError: null,
+      aiModel: null,
       aiScore: null,
       aiSummary: null,
       aiProfileJson: null,
@@ -240,6 +241,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         .set({
           analysisStatus: 'completed',
           analysisError: null,
+          aiModel: analysis.model ?? null,
           aiScore: analysis.score,
           aiSummary: analysis.summary,
           aiProfileJson: JSON.stringify(analysis.profile),
@@ -354,6 +356,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         .set({
           analysisStatus: 'completed',
           analysisError: null,
+          aiModel: analysis.model ?? null,
           aiScore: analysis.score,
           aiSummary: analysis.summary,
           aiProfileJson: JSON.stringify(analysis.profile),

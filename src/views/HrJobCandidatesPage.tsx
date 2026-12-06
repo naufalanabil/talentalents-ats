@@ -408,11 +408,16 @@ export function HrJobCandidatesPage({
                               {app.candidateEmail}
                             </p>
                           </div>
-                          <ScoreDisplay
-                            score={app.aiScore}
-                            analysisStatus={app.analysisStatus}
-                            showBar
-                          />
+                          <div className="text-right">
+                            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              Skor AI
+                            </span>
+                            <ScoreDisplay
+                              score={app.aiScore}
+                              analysisStatus={app.analysisStatus}
+                              showBar
+                            />
+                          </div>
                         </div>
 
                         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

@@ -275,7 +275,10 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
           throw new Error('Model AI mengembalikan respons kosong.');
         }
 
-        return parseAndValidateAnalysisOutput(rawText, input.requirements);
+        return {
+          ...parseAndValidateAnalysisOutput(rawText, input.requirements),
+          model: currentModel,
+        };
       } catch (err) {
         lastError = err;
         if (isNonRetryableError(err) || attempt === MAX_ATTEMPTS) {
