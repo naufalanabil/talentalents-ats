@@ -21,21 +21,19 @@ function safeJsonParse<T>(raw: string | null): T | null {
   }
 }
 
-export function listJobSummaries(database: AtsDatabase): JobSummary[] {
-  const allJobs = database.select().from(jobs).all();
-  const allReqs = database
+export async function listJobSummaries(database: AtsDatabase): Promise<JobSummary[]> {
+  const allJobs = await database.select().from(jobs);
+  const allReqs = await database
     .select()
     .from(jobRequirements)
-    .orderBy(asc(jobRequirements.sortOrder))
-    .all();
-  const allApps = database
+    .orderBy(asc(jobRequirements.sortOrder));
+  const allApps = await database
     .select({
       jobId: applications.jobId,
       status: applications.status,
       analysisStatus: applications.analysisStatus,
     })
-    .from(applications)
-    .all();
+    .from(applications);
 
   const sortedJobs = [...allJobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -67,27 +65,28 @@ export function listJobSummaries(database: AtsDatabase): JobSummary[] {
   });
 }
 
-export function getJobSummaryById(database: AtsDatabase, jobId: string): JobSummary | null {
-  const job = database.select().from(jobs).where(eq(jobs.id, jobId)).get();
+export async function getJobSummaryById(
+  database: AtsDatabase,
+  jobId: string
+): Promise<JobSummary | null> {
+  const [job] = await database.select().from(jobs).where(eq(jobs.id, jobId));
   if (!job) {
     return null;
   }
 
-  const reqs = database
+  const reqs = await database
     .select()
     .from(jobRequirements)
     .where(eq(jobRequirements.jobId, jobId))
-    .orderBy(asc(jobRequirements.sortOrder))
-    .all();
+    .orderBy(asc(jobRequirements.sortOrder));
 
-  const jobApps = database
+  const jobApps = await database
     .select({
       status: applications.status,
       analysisStatus: applications.analysisStatus,
     })
     .from(applications)
-    .where(eq(applications.jobId, jobId))
-    .all();
+    .where(eq(applications.jobId, jobId));
 
   return {
     id: job.id,
@@ -110,21 +109,20 @@ export function getJobSummaryById(database: AtsDatabase, jobId: string): JobSumm
   };
 }
 
-export function listHrApplicationsForJob(
+export async function listHrApplicationsForJob(
   database: AtsDatabase,
   jobId: string,
   options?: { statusFilter?: string; search?: string }
-): ApplicationListItem[] | null {
-  const job = database.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId)).get();
+): Promise<ApplicationListItem[] | null> {
+  const [job] = await database.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
   if (!job) {
     return null;
   }
 
-  const rows = database
+  const rows = await database
     .select()
     .from(applications)
-    .where(eq(applications.jobId, jobId))
-    .all();
+    .where(eq(applications.jobId, jobId));
 
   let items: ApplicationListItem[] = rows.map((row) => {
     const profile = safeJsonParse<CandidateProfile>(row.aiProfileJson);
@@ -174,21 +172,20 @@ export function listHrApplicationsForJob(
   return sortApplicationsForHr(items);
 }
 
-export function getHrApplicationDetailById(
+export async function getHrApplicationDetailById(
   database: AtsDatabase,
   appId: string
-): ApplicationDetail | null {
-  const row = database
+): Promise<ApplicationDetail | null> {
+  const [row] = await database
     .select()
     .from(applications)
-    .where(eq(applications.id, appId))
-    .get();
+    .where(eq(applications.id, appId));
 
   if (!row) {
     return null;
   }
 
-  const job = database.select().from(jobs).where(eq(jobs.id, row.jobId)).get();
+  const [job] = await database.select().from(jobs).where(eq(jobs.id, row.jobId));
   const profile = safeJsonParse<CandidateProfile>(row.aiProfileJson);
   const reqEvals = safeJsonParse<RequirementEvaluation[]>(row.aiRequirementsJson);
 

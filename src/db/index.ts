@@ -1,49 +1,88 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { createClient, type Client } from '@libsql/client';
+import { drizzle } from 'drizzle-orm/libsql';
 import * as schema from './schema.ts';
 
-function resolveDbPath(): string {
-  const configured = process.env.DATABASE_URL?.trim();
-  if (!configured) {
-    return path.resolve(process.cwd(), 'data', 'ats.db');
-  }
-  if (configured === ':memory:') {
-    return ':memory:';
-  }
-  return path.resolve(
-    /* turbopackIgnore: true */ process.cwd(),
-    configured.replace(/^file:/, '')
-  );
+export interface DbConnectionConfig {
+  url: string;
+  authToken?: string;
+  isLocalFile: boolean;
 }
 
-export function createDatabase(customPath?: string) {
-  const dbPath = customPath ?? resolveDbPath();
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+export function resolveDbConfig(customUrl?: string): DbConnectionConfig {
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  const tursoToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+  if (!customUrl && tursoUrl) {
+    return {
+      url: tursoUrl,
+      authToken: tursoToken || undefined,
+      isLocalFile: false,
+    };
   }
 
-  const sqlite = new Database(dbPath);
-  sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
+  const rawTarget = (customUrl ?? process.env.DATABASE_URL)?.trim();
 
-  sqlite.exec(`
+  if (!rawTarget) {
+    const defaultPath = path.resolve(process.cwd(), 'data', 'ats.db');
+    fs.mkdirSync(path.dirname(defaultPath), { recursive: true });
+    return {
+      url: `file:${defaultPath}`,
+      isLocalFile: true,
+    };
+  }
+
+  if (rawTarget === ':memory:') {
+    return {
+      url: ':memory:',
+      isLocalFile: false,
+    };
+  }
+
+  if (rawTarget.startsWith('libsql://') || rawTarget.startsWith('https://') || rawTarget.startsWith('http://')) {
+    return {
+      url: rawTarget,
+      authToken: tursoToken || undefined,
+      isLocalFile: false,
+    };
+  }
+
+  const resolvedPath = path.resolve(
+    /* turbopackIgnore: true */ process.cwd(),
+    rawTarget.replace(/^file:/, '')
+  );
+  fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+
+  return {
+    url: `file:${resolvedPath}`,
+    isLocalFile: true,
+  };
+}
+
+export async function ensureSchema(client: Client): Promise<void> {
+  await client.execute('PRAGMA foreign_keys = ON');
+
+  await client.execute(`
     CREATE TABLE IF NOT EXISTS jobs (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       description TEXT NOT NULL,
       created_at TEXT NOT NULL
-    );
+    )
+  `);
 
+  await client.execute(`
     CREATE TABLE IF NOT EXISTS job_requirements (
       id TEXT PRIMARY KEY,
       job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
       text TEXT NOT NULL,
       type TEXT NOT NULL CHECK(type IN ('must', 'nice')),
       sort_order INTEGER NOT NULL
-    );
+    )
+  `);
 
+  await client.execute(`
     CREATE TABLE IF NOT EXISTS applications (
       id TEXT PRIMARY KEY,
       job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -61,18 +100,38 @@ export function createDatabase(customPath?: string) {
       ai_requirements_json TEXT,
       analyzed_at TEXT,
       created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_job_requirements_job_id ON job_requirements(job_id);
-    CREATE INDEX IF NOT EXISTS idx_applications_job_id ON applications(job_id);
-    CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status);
+    )
   `);
 
-  const db = drizzle(sqlite, { schema });
-  return { db, sqlite };
+  await client.execute(
+    'CREATE INDEX IF NOT EXISTS idx_job_requirements_job_id ON job_requirements(job_id)'
+  );
+  await client.execute(
+    'CREATE INDEX IF NOT EXISTS idx_applications_job_id ON applications(job_id)'
+  );
+  await client.execute(
+    'CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status)'
+  );
+}
+
+export function createDatabase(customUrl?: string) {
+  const config = resolveDbConfig(customUrl);
+  const client = createClient({
+    url: config.url,
+    authToken: config.authToken,
+  });
+
+  if (config.isLocalFile) {
+    void client.execute('PRAGMA journal_mode = WAL').catch(() => {
+      // Abaikan jika mode WAL tidak didukung pada target tertentu
+    });
+  }
+
+  const db = drizzle(client, { schema });
+  return { db, client, config };
 }
 
 const singleton = createDatabase();
 export const db = singleton.db;
-export const sqlite = singleton.sqlite;
+export const client = singleton.client;
 export type AtsDatabase = typeof db;

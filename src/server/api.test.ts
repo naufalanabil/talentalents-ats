@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDatabase } from '../db/index.ts';
+import { createDatabase, ensureSchema } from '../db/index.ts';
 import { ensureDatabaseSeeded } from '../db/seed.ts';
 import {
   computeRetryDelayMs,
@@ -46,8 +46,9 @@ function buildFailingAnalyzer(): CvAnalyzer {
 }
 
 test('HR can create a job with Zod validation and list it', async () => {
-  const { db, sqlite } = createDatabase(':memory:');
+  const { db, client } = createDatabase(':memory:');
   try {
+    await ensureSchema(client);
     const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
 
     const invalidRes = await app.request('/api/jobs', {
@@ -78,13 +79,14 @@ test('HR can create a job with Zod validation and list it', async () => {
     const listJson = (await listRes.json()) as { jobs: Array<{ id: string }> };
     assert.equal(listJson.jobs.length, 1);
   } finally {
-    sqlite.close();
+    client.close();
   }
 });
 
 test('Candidate apply rejects non-PDF files and hides AI results on valid PDF submission', async () => {
-  const { db, sqlite } = createDatabase(':memory:');
+  const { db, client } = createDatabase(':memory:');
   try {
+    await ensureSchema(client);
     await ensureDatabaseSeeded(db);
     const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
 
@@ -136,13 +138,14 @@ test('Candidate apply rejects non-PDF files and hides AI results on valid PDF su
     assert.equal('score' in okJson.application, false);
     assert.equal('analysis' in okJson.application, false);
   } finally {
-    sqlite.close();
+    client.close();
   }
 });
 
 test('Failed AI analysis still saves application and HR can re-run analysis and update status', async () => {
-  const { db, sqlite } = createDatabase(':memory:');
+  const { db, client } = createDatabase(':memory:');
   try {
+    await ensureSchema(client);
     await ensureDatabaseSeeded(db);
 
     let shouldFail = true;
@@ -205,13 +208,14 @@ test('Failed AI analysis still saves application and HR can re-run analysis and 
     });
     assert.equal(statusRes.status, 200);
   } finally {
-    sqlite.close();
+    client.close();
   }
 });
 
 test('HR applications endpoint sorts by score descending and filters by status/search', async () => {
-  const { db, sqlite } = createDatabase(':memory:');
+  const { db, client } = createDatabase(':memory:');
   try {
+    await ensureSchema(client);
     await ensureDatabaseSeeded(db);
     const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
 
@@ -244,7 +248,7 @@ test('HR applications endpoint sorts by score descending and filters by status/s
     assert.equal(searchJson.applications.length, 1);
     assert.equal(searchJson.applications[0].candidateName, 'Fajar Nugroho');
   } finally {
-    sqlite.close();
+    client.close();
   }
 });
 
@@ -274,5 +278,3 @@ test('AI retry backoff adapts to rate-limit errors and formats friendly Indonesi
   assert.match(formatFriendlyAiError(rateLimitErr), /rate limit/i);
   assert.match(formatFriendlyAiError(timeoutErr), /timeout/i);
 });
-
-

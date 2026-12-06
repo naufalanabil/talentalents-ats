@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { count } from 'drizzle-orm';
-import type { AtsDatabase } from './index.ts';
+import { client, ensureSchema, type AtsDatabase } from './index.ts';
 import { applications, jobRequirements, jobs } from './schema.ts';
 import { extractAndValidatePdfBuffer } from '../server/pdf.ts';
 import type { AiAnalysisOutput, ApplicationStatus } from '../lib/types.ts';
@@ -532,8 +532,11 @@ async function readPdfTextOrFallback(filename: string, fallback: string): Promis
 }
 
 export async function ensureDatabaseSeeded(database: AtsDatabase): Promise<void> {
-  const existing = database.select({ total: count() }).from(jobs).get();
-  if (existing && existing.total > 0) {
+  await ensureSchema(client);
+
+  const existingRows = await database.select({ total: count() }).from(jobs);
+  const existingTotal = existingRows[0]?.total ?? 0;
+  if (existingTotal > 0) {
     return;
   }
 
@@ -549,7 +552,7 @@ export async function ensureDatabaseSeeded(database: AtsDatabase): Promise<void>
   const now = '2026-12-01T08:00:00.000Z';
 
   for (const job of seedJobs) {
-    database
+    await database
       .insert(jobs)
       .values({
         id: job.id,
@@ -557,11 +560,11 @@ export async function ensureDatabaseSeeded(database: AtsDatabase): Promise<void>
         description: job.description,
         createdAt: now,
       })
-      .onConflictDoNothing()
-      .run();
+      .onConflictDoNothing();
 
-    job.requirements.forEach((req, idx) => {
-      database
+    for (let idx = 0; idx < job.requirements.length; idx++) {
+      const req = job.requirements[idx];
+      await database
         .insert(jobRequirements)
         .values({
           id: `${job.id}-req-${idx + 1}`,
@@ -570,15 +573,14 @@ export async function ensureDatabaseSeeded(database: AtsDatabase): Promise<void>
           type: req.type,
           sortOrder: idx,
         })
-        .onConflictDoNothing()
-        .run();
-    });
+        .onConflictDoNothing();
+    }
   }
 
   for (const cand of SEED_CANDIDATES) {
     const { text, size } = await readPdfTextOrFallback(cand.filename, cand.fallbackCvText);
 
-    database
+    await database
       .insert(applications)
       .values({
         id: cand.id,
@@ -598,7 +600,6 @@ export async function ensureDatabaseSeeded(database: AtsDatabase): Promise<void>
         analyzedAt: cand.createdAt,
         createdAt: cand.createdAt,
       })
-      .onConflictDoNothing()
-      .run();
+      .onConflictDoNothing();
   }
 }

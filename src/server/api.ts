@@ -50,14 +50,14 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
   });
 
   // List all jobs with requirements and application summary stats
-  app.get('/jobs', (c) => {
-    return c.json({ jobs: listJobSummaries(db) });
+  app.get('/jobs', async (c) => {
+    return c.json({ jobs: await listJobSummaries(db) });
   });
 
   // Get single job detail + requirements
-  app.get('/jobs/:id', (c) => {
+  app.get('/jobs/:id', async (c) => {
     const jobId = c.req.param('id');
-    const payload = getJobSummaryById(db, jobId);
+    const payload = await getJobSummaryById(db, jobId);
     if (!payload) {
       return c.json({ error: 'Lowongan tidak ditemukan.' }, 404);
     }
@@ -73,34 +73,33 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         return c.json({ error: msg }, 400);
       }
     }),
-    (c) => {
+    async (c) => {
       const data = c.req.valid('json');
       const jobId = slugifyJobId(data.title);
       const createdAt = new Date().toISOString();
 
-      const insertedReqs: JobRequirementItem[] = db.transaction((tx) => {
-        tx.insert(jobs)
-          .values({
-            id: jobId,
-            title: data.title,
-            description: data.description,
-            createdAt,
-          })
-          .run();
-
-        return data.requirements.map((req, idx) => {
-          const reqId = `${jobId}-req-${idx + 1}-${crypto.randomBytes(2).toString('hex')}`;
-          tx.insert(jobRequirements)
-            .values({
-              id: reqId,
-              jobId,
-              text: req.text,
-              type: req.type,
-              sortOrder: idx,
-            })
-            .run();
-          return { id: reqId, text: req.text, type: req.type, sortOrder: idx };
+      const insertedReqs: JobRequirementItem[] = await db.transaction(async (tx) => {
+        await tx.insert(jobs).values({
+          id: jobId,
+          title: data.title,
+          description: data.description,
+          createdAt,
         });
+
+        const results: JobRequirementItem[] = [];
+        for (let idx = 0; idx < data.requirements.length; idx++) {
+          const req = data.requirements[idx];
+          const reqId = `${jobId}-req-${idx + 1}-${crypto.randomBytes(2).toString('hex')}`;
+          await tx.insert(jobRequirements).values({
+            id: reqId,
+            jobId,
+            text: req.text,
+            type: req.type,
+            sortOrder: idx,
+          });
+          results.push({ id: reqId, text: req.text, type: req.type, sortOrder: idx });
+        }
+        return results;
       });
 
       const createdJob: JobSummary = {
@@ -125,7 +124,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
   // Candidate submits application with PDF CV
   app.post('/jobs/:id/apply', async (c) => {
     const jobId = c.req.param('id');
-    const job = db.select().from(jobs).where(eq(jobs.id, jobId)).get();
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
     if (!job) {
       return c.json({ error: 'Lowongan yang dipilih tidak ditemukan.' }, 404);
     }
@@ -195,37 +194,34 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       return c.json({ error: extracted.error }, 400);
     }
 
-    const jobReqs = db
+    const jobReqs = await db
       .select()
       .from(jobRequirements)
       .where(eq(jobRequirements.jobId, jobId))
-      .orderBy(asc(jobRequirements.sortOrder))
-      .all();
+      .orderBy(asc(jobRequirements.sortOrder));
 
     const appId = `app-${crypto.randomUUID()}`;
     const createdAt = new Date().toISOString();
 
     // Persist application immediately so even if AI fails, the submission is safely recorded
-    db.insert(applications)
-      .values({
-        id: appId,
-        jobId,
-        candidateName: fieldsResult.data.name,
-        candidateEmail: fieldsResult.data.email,
-        cvFilename: uploaded.name,
-        cvFileSize: uploaded.size,
-        cvText: extracted.text,
-        status: 'new',
-        analysisStatus: 'pending',
-        analysisError: null,
-        aiScore: null,
-        aiSummary: null,
-        aiProfileJson: null,
-        aiRequirementsJson: null,
-        analyzedAt: null,
-        createdAt,
-      })
-      .run();
+    await db.insert(applications).values({
+      id: appId,
+      jobId,
+      candidateName: fieldsResult.data.name,
+      candidateEmail: fieldsResult.data.email,
+      cvFilename: uploaded.name,
+      cvFileSize: uploaded.size,
+      cvText: extracted.text,
+      status: 'new',
+      analysisStatus: 'pending',
+      analysisError: null,
+      aiScore: null,
+      aiSummary: null,
+      aiProfileJson: null,
+      aiRequirementsJson: null,
+      analyzedAt: null,
+      createdAt,
+    });
 
     // Run LLM evaluation on backend; failures are recorded on the application rather than failing submission
     try {
@@ -236,7 +232,8 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         cvText: extracted.text,
       });
 
-      db.update(applications)
+      await db
+        .update(applications)
         .set({
           analysisStatus: 'completed',
           analysisError: null,
@@ -246,19 +243,18 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
           aiRequirementsJson: JSON.stringify(analysis.requirements),
           analyzedAt: new Date().toISOString(),
         })
-        .where(eq(applications.id, appId))
-        .run();
+        .where(eq(applications.id, appId));
     } catch (err) {
       const errMessage =
         err instanceof Error ? err.message : 'Analisis AI gagal diproses.';
-      db.update(applications)
+      await db
+        .update(applications)
         .set({
           analysisStatus: 'failed',
           analysisError: errMessage,
           analyzedAt: new Date().toISOString(),
         })
-        .where(eq(applications.id, appId))
-        .run();
+        .where(eq(applications.id, appId));
     }
 
     // Candidate response intentionally omits AI score, summary, and requirement verdicts
@@ -277,12 +273,12 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
   });
 
   // HR: List applications for a specific job, sorted by score descending, with status/search filters
-  app.get('/hr/jobs/:id/applications', (c) => {
+  app.get('/hr/jobs/:id/applications', async (c) => {
     const jobId = c.req.param('id');
     const statusFilter = c.req.query('status');
     const search = c.req.query('search');
 
-    const apps = listHrApplicationsForJob(db, jobId, { statusFilter, search });
+    const apps = await listHrApplicationsForJob(db, jobId, { statusFilter, search });
     if (!apps) {
       return c.json({ error: 'Lowongan tidak ditemukan.' }, 404);
     }
@@ -291,9 +287,9 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
   });
 
   // HR: View single application full analysis detail
-  app.get('/hr/applications/:id', (c) => {
+  app.get('/hr/applications/:id', async (c) => {
     const appId = c.req.param('id');
-    const detail = getHrApplicationDetailById(db, appId);
+    const detail = await getHrApplicationDetailById(db, appId);
     if (!detail) {
       return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
     }
@@ -308,24 +304,23 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         return c.json({ error: 'Status kandidat tidak valid.' }, 400);
       }
     }),
-    (c) => {
+    async (c) => {
       const appId = c.req.param('id');
       const { status } = c.req.valid('json') as { status: ApplicationStatus };
 
-      const existing = db
+      const [existing] = await db
         .select({ id: applications.id })
         .from(applications)
-        .where(eq(applications.id, appId))
-        .get();
+        .where(eq(applications.id, appId));
 
       if (!existing) {
         return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
       }
 
-      db.update(applications)
+      await db
+        .update(applications)
         .set({ status })
-        .where(eq(applications.id, appId))
-        .run();
+        .where(eq(applications.id, appId));
 
       return c.json({ ok: true, id: appId, status });
     }
@@ -334,27 +329,25 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
   // HR: Re-run AI analysis for an application (especially when analysis failed)
   app.post('/hr/applications/:id/reanalyze', async (c) => {
     const appId = c.req.param('id');
-    const row = db
+    const [row] = await db
       .select()
       .from(applications)
-      .where(eq(applications.id, appId))
-      .get();
+      .where(eq(applications.id, appId));
 
     if (!row) {
       return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
     }
 
-    const job = db.select().from(jobs).where(eq(jobs.id, row.jobId)).get();
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, row.jobId));
     if (!job) {
       return c.json({ error: 'Lowongan terkait tidak ditemukan.' }, 404);
     }
 
-    const jobReqs = db
+    const jobReqs = await db
       .select()
       .from(jobRequirements)
       .where(eq(jobRequirements.jobId, job.id))
-      .orderBy(asc(jobRequirements.sortOrder))
-      .all();
+      .orderBy(asc(jobRequirements.sortOrder));
 
     try {
       const analysis = await analyzer.analyze({
@@ -365,7 +358,8 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       });
 
       const analyzedAt = new Date().toISOString();
-      db.update(applications)
+      await db
+        .update(applications)
         .set({
           analysisStatus: 'completed',
           analysisError: null,
@@ -375,8 +369,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
           aiRequirementsJson: JSON.stringify(analysis.requirements),
           analyzedAt,
         })
-        .where(eq(applications.id, appId))
-        .run();
+        .where(eq(applications.id, appId));
 
       return c.json({
         ok: true,
@@ -389,14 +382,14 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         err instanceof Error ? err.message : 'Analisis ulang AI gagal diproses.';
       const analyzedAt = new Date().toISOString();
 
-      db.update(applications)
+      await db
+        .update(applications)
         .set({
           analysisStatus: 'failed',
           analysisError: errMessage,
           analyzedAt,
         })
-        .where(eq(applications.id, appId))
-        .run();
+        .where(eq(applications.id, appId));
 
       return c.json(
         {

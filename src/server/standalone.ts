@@ -17,9 +17,26 @@ async function main() {
   root.route('/', apiApp);
 
   const port = Number(process.env.PORT || 8787);
-  serve({ fetch: root.fetch, port }, (info) => {
-    console.log(`Hono ATS API server listening on http://0.0.0.0:${info.port}`);
-  });
+  const server = serve(
+    {
+      fetch: root.fetch,
+      port,
+      hostname: '0.0.0.0',
+    },
+    (info) => {
+      console.log(`Hono ATS API server listening on http://0.0.0.0:${info.port}`);
+    }
+  );
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down Hono ATS API server...`);
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 main().catch((err) => {

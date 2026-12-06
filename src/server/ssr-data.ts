@@ -20,7 +20,7 @@ export async function ssrFetchJobs(): Promise<JobSummary[]> {
       import('./queries.ts'),
     ]);
     await ensureDatabaseSeeded(db);
-    return listJobSummaries(db);
+    return await listJobSummaries(db);
   } catch {
     return [];
   }
@@ -43,7 +43,8 @@ export async function ssrFetchJob(jobId: string): Promise<JobSummary | undefined
       import('./queries.ts'),
     ]);
     await ensureDatabaseSeeded(db);
-    return getJobSummaryById(db, jobId) ?? undefined;
+    const job = await getJobSummaryById(db, jobId);
+    return job ?? undefined;
   } catch {
     return undefined;
   }
@@ -69,7 +70,8 @@ export async function ssrFetchJobApplications(
       import('./queries.ts'),
     ]);
     await ensureDatabaseSeeded(db);
-    return listHrApplicationsForJob(db, jobId) ?? undefined;
+    const apps = await listHrApplicationsForJob(db, jobId);
+    return apps ?? undefined;
   } catch {
     return undefined;
   }
@@ -95,7 +97,8 @@ export async function ssrFetchApplicationDetail(
       import('./queries.ts'),
     ]);
     await ensureDatabaseSeeded(db);
-    return getHrApplicationDetailById(db, appId) ?? undefined;
+    const detail = await getHrApplicationDetailById(db, appId);
+    return detail ?? undefined;
   } catch {
     return undefined;
   }
