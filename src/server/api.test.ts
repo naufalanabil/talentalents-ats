@@ -212,6 +212,63 @@ test('Failed AI analysis still saves application and HR can re-run analysis and 
   }
 });
 
+test('Updating candidate status invalidates cached detail and job application lists', async () => {
+  const { db, client } = createDatabase(':memory:');
+  try {
+    await ensureSchema(client);
+    await ensureDatabaseSeeded(db);
+    const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
+
+    const allBeforeRes = await app.request('/api/hr/jobs/fe-dev/applications');
+    assert.equal(allBeforeRes.status, 200);
+    const allBefore = (await allBeforeRes.json()) as {
+      applications: Array<{ id: string; candidateName: string; status: string }>;
+    };
+    const candidate = allBefore.applications.find((item) => item.status === 'new');
+    assert.ok(candidate);
+
+    const detailBeforeRes = await app.request(`/api/hr/applications/${candidate.id}`);
+    assert.equal(detailBeforeRes.status, 200);
+
+    const rejectedBeforeRes = await app.request(
+      '/api/hr/jobs/fe-dev/applications?status=rejected'
+    );
+    assert.equal(rejectedBeforeRes.status, 200);
+
+    const updateRes = await app.request(`/api/hr/applications/${candidate.id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'rejected' }),
+    });
+    assert.equal(updateRes.status, 200);
+
+    const detailAfterRes = await app.request(`/api/hr/applications/${candidate.id}`);
+    assert.equal(detailAfterRes.status, 200);
+    const detailAfter = (await detailAfterRes.json()) as {
+      application: { status: string };
+    };
+    assert.equal(detailAfter.application.status, 'rejected');
+
+    const allAfterRes = await app.request('/api/hr/jobs/fe-dev/applications');
+    assert.equal(allAfterRes.status, 200);
+    const allAfter = (await allAfterRes.json()) as {
+      applications: Array<{ id: string; status: string }>;
+    };
+    assert.equal(allAfter.applications.find((item) => item.id === candidate.id)?.status, 'rejected');
+
+    const rejectedAfterRes = await app.request(
+      '/api/hr/jobs/fe-dev/applications?status=rejected'
+    );
+    assert.equal(rejectedAfterRes.status, 200);
+    const rejectedAfter = (await rejectedAfterRes.json()) as {
+      applications: Array<{ id: string }>;
+    };
+    assert.ok(rejectedAfter.applications.some((item) => item.id === candidate.id));
+  } finally {
+    client.close();
+  }
+});
+
 test('HR applications endpoint sorts by score descending and filters by status/search', async () => {
   const { db, client } = createDatabase(':memory:');
   try {

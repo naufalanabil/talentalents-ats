@@ -23,6 +23,7 @@ import {
   getJobSummaryById,
   listHrApplicationsForJob,
   listJobSummaries,
+  updateApplicationStatus,
 } from './queries.ts';
 
 const MAX_CV_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -306,19 +307,10 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       const appId = c.req.param('id');
       const { status } = c.req.valid('json') as { status: ApplicationStatus };
 
-      const [existing] = await db
-        .select({ id: applications.id })
-        .from(applications)
-        .where(eq(applications.id, appId));
-
-      if (!existing) {
+      const updated = await updateApplicationStatus(db, appId, status);
+      if (!updated) {
         return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
       }
-
-      await db
-        .update(applications)
-        .set({ status })
-        .where(eq(applications.id, appId));
 
       return c.json({ ok: true, id: appId, status });
     }
