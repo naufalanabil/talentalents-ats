@@ -13,5 +13,5 @@ export default async function HrJobDetailPage({
     ssrFetchJob(id),
     ssrFetchJobApplications(id),
   ]);
-  return <HrJobCandidatesPage initialJob={job} initialApps={apps} />;
+  return <HrJobCandidatesPage key={id} initialJob={job} initialApps={apps} />;
 }

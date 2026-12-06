@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { eq } from 'drizzle-orm';
 import { createDatabase, ensureSchema } from '../db/index.ts';
+import { applications } from '../db/schema.ts';
 import { ensureDatabaseSeeded } from '../db/seed.ts';
 import {
   computeRetryDelayMs,
@@ -212,7 +214,7 @@ test('Failed AI analysis still saves application and HR can re-run analysis and 
   }
 });
 
-test('Updating candidate status invalidates cached detail and job application lists', async () => {
+test('Candidate status stays current across separate writers and shortlist/reject transitions', async () => {
   const { db, client } = createDatabase(':memory:');
   try {
     await ensureSchema(client);
@@ -230,40 +232,80 @@ test('Updating candidate status invalidates cached detail and job application li
     const detailBeforeRes = await app.request(`/api/hr/applications/${candidate.id}`);
     assert.equal(detailBeforeRes.status, 200);
 
-    const rejectedBeforeRes = await app.request(
+    await db
+      .update(applications)
+      .set({ status: 'rejected' })
+      .where(eq(applications.id, candidate.id));
+
+    const detailAfterExternalUpdateRes = await app.request(
+      `/api/hr/applications/${candidate.id}`
+    );
+    assert.equal(detailAfterExternalUpdateRes.status, 200);
+    const detailAfterExternalUpdate = (await detailAfterExternalUpdateRes.json()) as {
+      application: { status: string };
+    };
+    assert.equal(detailAfterExternalUpdate.application.status, 'rejected');
+
+    const allAfterExternalUpdateRes = await app.request('/api/hr/jobs/fe-dev/applications');
+    assert.equal(allAfterExternalUpdateRes.status, 200);
+    const allAfterExternalUpdate = (await allAfterExternalUpdateRes.json()) as {
+      applications: Array<{ id: string; status: string }>;
+    };
+    assert.equal(
+      allAfterExternalUpdate.applications.find((item) => item.id === candidate.id)?.status,
+      'rejected'
+    );
+
+    const shortlistRes = await app.request(`/api/hr/applications/${candidate.id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'shortlisted' }),
+    });
+    assert.equal(shortlistRes.status, 200);
+
+    const detailAfterShortlistRes = await app.request(
+      `/api/hr/applications/${candidate.id}`
+    );
+    assert.equal(detailAfterShortlistRes.status, 200);
+    const detailAfterShortlist = (await detailAfterShortlistRes.json()) as {
+      application: { status: string };
+    };
+    assert.equal(detailAfterShortlist.application.status, 'shortlisted');
+
+    const allAfterShortlistRes = await app.request('/api/hr/jobs/fe-dev/applications');
+    assert.equal(allAfterShortlistRes.status, 200);
+    const allAfterShortlist = (await allAfterShortlistRes.json()) as {
+      applications: Array<{ id: string; status: string }>;
+    };
+    assert.equal(
+      allAfterShortlist.applications.find((item) => item.id === candidate.id)?.status,
+      'shortlisted'
+    );
+
+    const rejectedAfterShortlistRes = await app.request(
       '/api/hr/jobs/fe-dev/applications?status=rejected'
     );
-    assert.equal(rejectedBeforeRes.status, 200);
+    assert.equal(rejectedAfterShortlistRes.status, 200);
+    const rejectedAfterShortlist = (await rejectedAfterShortlistRes.json()) as {
+      applications: Array<{ id: string }>;
+    };
+    assert.ok(
+      rejectedAfterShortlist.applications.every((item) => item.id !== candidate.id)
+    );
 
-    const updateRes = await app.request(`/api/hr/applications/${candidate.id}/status`, {
+    const rejectRes = await app.request(`/api/hr/applications/${candidate.id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'rejected' }),
     });
-    assert.equal(updateRes.status, 200);
+    assert.equal(rejectRes.status, 200);
 
-    const detailAfterRes = await app.request(`/api/hr/applications/${candidate.id}`);
-    assert.equal(detailAfterRes.status, 200);
-    const detailAfter = (await detailAfterRes.json()) as {
+    const detailAfterRejectRes = await app.request(`/api/hr/applications/${candidate.id}`);
+    assert.equal(detailAfterRejectRes.status, 200);
+    const detailAfterReject = (await detailAfterRejectRes.json()) as {
       application: { status: string };
     };
-    assert.equal(detailAfter.application.status, 'rejected');
-
-    const allAfterRes = await app.request('/api/hr/jobs/fe-dev/applications');
-    assert.equal(allAfterRes.status, 200);
-    const allAfter = (await allAfterRes.json()) as {
-      applications: Array<{ id: string; status: string }>;
-    };
-    assert.equal(allAfter.applications.find((item) => item.id === candidate.id)?.status, 'rejected');
-
-    const rejectedAfterRes = await app.request(
-      '/api/hr/jobs/fe-dev/applications?status=rejected'
-    );
-    assert.equal(rejectedAfterRes.status, 200);
-    const rejectedAfter = (await rejectedAfterRes.json()) as {
-      applications: Array<{ id: string }>;
-    };
-    assert.ok(rejectedAfter.applications.some((item) => item.id === candidate.id));
+    assert.equal(detailAfterReject.application.status, 'rejected');
   } finally {
     client.close();
   }

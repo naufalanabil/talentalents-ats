@@ -52,13 +52,9 @@ export function invalidateQueryCache(prefix?: string): void {
   }
 }
 
-export function invalidateApplicationCaches(jobId: string, appId?: string): void {
+export function invalidateApplicationCaches(jobId: string): void {
   invalidateQueryCache('jobs:summaries');
   invalidateQueryCache(`job:${jobId}`);
-  invalidateQueryCache(`hr-apps:${jobId}:`);
-  if (appId) {
-    invalidateQueryCache(`hr-app-detail:${appId}`);
-  }
 }
 
 function safeJsonParse<T>(raw: string | null): T | null {
@@ -204,12 +200,6 @@ export async function listHrApplicationsForJob(
 ): Promise<ApplicationListItem[] | null> {
   const normalizedSearch = (options?.search || '').trim().toLowerCase();
   const statusKey = options?.statusFilter ?? '';
-  const cacheKey = `hr-apps:${jobId}:${statusKey}:${normalizedSearch}`;
-
-  const cached = getCached<ApplicationListItem[] | null>(cacheKey);
-  if (cached !== null) {
-    return cached;
-  }
 
   const [job] = await database.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
   if (!job) {
@@ -273,19 +263,13 @@ export async function listHrApplicationsForJob(
   }
 
   const sorted = sortApplicationsForHr(items);
-  return setCached(cacheKey, sorted);
+  return sorted;
 }
 
 export async function getHrApplicationDetailById(
   database: AtsDatabase,
   appId: string
 ): Promise<ApplicationDetail | null> {
-  const cacheKey = `hr-app-detail:${appId}`;
-  const cached = getCached<ApplicationDetail | null>(cacheKey);
-  if (cached !== null) {
-    return cached;
-  }
-
   const [row] = await database
     .select()
     .from(applications)
@@ -342,7 +326,7 @@ export async function getHrApplicationDetailById(
     analysis,
   };
 
-  return setCached(cacheKey, detail);
+  return detail;
 }
 
 export async function updateApplicationStatus(
@@ -360,6 +344,6 @@ export async function updateApplicationStatus(
     return null;
   }
 
-  invalidateApplicationCaches(updated.jobId, updated.id);
+  invalidateApplicationCaches(updated.jobId);
   return getHrApplicationDetailById(database, updated.id);
 }

@@ -54,43 +54,52 @@ export function HrJobCandidatesPage({
   const [showJobDetails, setShowJobDetails] = useState(false);
   const [busyAppId, setBusyAppId] = useState<string | null>(null);
 
-  async function loadPageData(silent = false) {
-    if (!id) return;
-    if (!silent) {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const [jobData, appsData] = await Promise.all([
-        fetchJob(id),
-        fetchJobApplications(id),
-      ]);
-      setJob(jobData);
-      setAllApps(appsData);
-    } catch (err) {
-      if (!silent) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat daftar kandidat.');
-      }
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }
-
   useEffect(() => {
+    let active = true;
+    const hasInitial = Boolean(initialJob && initialJob.id === id && initialApps !== undefined);
+
     if (initialJob && initialJob.id === id) {
       setJob(initialJob);
+    } else {
+      setJob(null);
     }
     if (initialApps !== undefined) {
       setAllApps(initialApps);
+    } else {
+      setAllApps([]);
     }
-  }, [id, initialJob, initialApps]);
+    setError(null);
+    if (!hasInitial) {
+      setLoading(true);
+    }
 
-  useEffect(() => {
-    const hasInitial = Boolean(initialJob && initialJob.id === id && initialApps !== undefined);
-    void loadPageData(hasInitial);
-  }, [id]);
+    async function loadPageData() {
+      if (!id) return;
+      try {
+        const [jobData, appsData] = await Promise.all([
+          fetchJob(id),
+          fetchJobApplications(id),
+        ]);
+        if (active) {
+          setJob(jobData);
+          setAllApps(appsData);
+        }
+      } catch (err) {
+        if (active && !hasInitial) {
+          setError(err instanceof Error ? err.message : 'Gagal memuat daftar kandidat.');
+        }
+      } finally {
+        if (active && !hasInitial) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadPageData();
+    return () => {
+      active = false;
+    };
+  }, [id, initialJob, initialApps]);
 
   const counts = useMemo(() => {
     return {
@@ -222,7 +231,7 @@ export function HrJobCandidatesPage({
       ) : error || !job ? (
         <ErrorBanner
           message={error || 'Lowongan tidak ditemukan.'}
-          onRetry={() => void loadPageData()}
+          onRetry={() => router.refresh()}
         />
       ) : (
         <>
