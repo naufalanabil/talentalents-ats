@@ -1,0 +1,6 @@
+{
+  "name": "TalentaLens ATS",
+  "description": "AI-powered Applicant Tracking System for HR screening and candidate job applications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

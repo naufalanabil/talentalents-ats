@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #eef2ff;
+    color: #0b1120;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.bg-canvas-mesh {
+  background-color: #eef2ff;
+  background-image:
+    radial-gradient(at 8% 10%, rgba(99, 102, 241, 0.16) 0px, transparent 48%),
+    radial-gradient(at 92% 14%, rgba(20, 184, 166, 0.16) 0px, transparent 45%),
+    radial-gradient(at 82% 88%, rgba(168, 85, 247, 0.14) 0px, transparent 48%),
+    radial-gradient(at 15% 85%, rgba(14, 165, 233, 0.15) 0px, transparent 45%);
+}
+
+.bg-architectural-grid-dark {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.25), transparent 45%),
+    radial-gradient(circle at 85% 25%, rgba(192, 132, 252, 0.24), transparent 42%),
+    radial-gradient(circle at 70% 85%, rgba(16, 185, 129, 0.20), transparent 40%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: auto, auto, auto, 32px 32px, 32px 32px;
+}

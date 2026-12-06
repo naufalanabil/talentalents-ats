@@ -868,21 +868,18 @@ Berikut perintah yang paling sering digunakan selama pengembangan.
 - Route HR belum menggunakan autentikasi pada implementasi saat ini sehingga aplikasi masih ditujukan untuk kebutuhan pengembangan dan demonstrasi, bukan penggunaan produksi dengan data kandidat sungguhan.
 - Data CV merupakan informasi pribadi sehingga penerapan di lingkungan produksi memerlukan pengamanan akses, kebijakan retensi, dan perlindungan data yang sesuai.
 
+## 15. Cara Cek dan Verifikasi Sistem
+
+Setelah aplikasi berjalan, verifikasi fitur utama berikut:
+
+1. Jalankan `npm test` dan `npm run lint` untuk memastikan pengujian dan pemeriksaan TypeScript berhasil.
+2. Buka `http://localhost:3000/jobs` untuk portal kandidat dan `http://localhost:3000/hr` untuk portal HR.
+3. Kirim lamaran menggunakan PDF berbasis teks yang valid (maksimal 5 MB), lalu periksa hasilnya di portal HR.
+4. Jika menggunakan Docker, jalankan `docker compose ps` untuk memastikan container aktif. Data database disimpan pada volume `ats_data`.
+5. Jangan gunakan `docker compose down -v` jika ingin mempertahankan data pada volume Docker.
+
 ---
 
 **TalentaLens ATS — AI-Assisted Applicant Tracking System**
 
 Built with Next.js, Hono, TypeScript, SQLite, Drizzle ORM, and Google Gemini.
-
-## 15. Cara Cek dan Verifikasi Sistem
-
-Isinya cukup melengkapi hal-hal yang belum dijelaskan secara operasional:
-1. Environment: perintah Test-Path .env dan pemeriksaan keamanan .env.
-2. Frontend dan backend: cara memastikan halaman kandidat dan HR dapat diakses.
-3. Database: perintah Test-Path .\data\ats.db dan pengecekan persistensi data.
-4. PDF dan AI: pengujian PDF valid, PDF tidak valid, hasil analisis, dan Reanalyze.
-5. Testing: menjalankan npm test dan memastikan exit code 0.
-6. Docker: memeriksa container, log, akses frontend/backend, dan persistensi volume.
-
-Sekian Terima kasih#   t a l e n t a l e n t s - a t s  
- 
