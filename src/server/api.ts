@@ -26,6 +26,15 @@ import {
 } from './queries.ts';
 
 const MAX_CV_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_CV_CHARS_FOR_AI = 12_000;
+
+function prepareCvTextForAnalysis(rawText: string): string {
+  const normalized = rawText.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= MAX_CV_CHARS_FOR_AI) {
+    return normalized;
+  }
+  return `${normalized.slice(0, MAX_CV_CHARS_FOR_AI)}...`;
+}
 
 export interface ApiDeps {
   db: AtsDatabase;
@@ -49,12 +58,10 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ ok: true, timestamp: new Date().toISOString() });
   });
 
-  // List all jobs with requirements and application summary stats
   app.get('/jobs', async (c) => {
     return c.json({ jobs: await listJobSummaries(db) });
   });
 
-  // Get single job detail + requirements
   app.get('/jobs/:id', async (c) => {
     const jobId = c.req.param('id');
     const payload = await getJobSummaryById(db, jobId);
@@ -64,7 +71,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ job: payload });
   });
 
-  // Create a new job opening (HR) inside a transaction
   app.post(
     '/jobs',
     zValidator('json', CreateJobSchema, (result, c) => {
@@ -121,7 +127,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     }
   );
 
-  // Candidate submits application with PDF CV
   app.post('/jobs/:id/apply', async (c) => {
     const jobId = c.req.param('id');
     const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
@@ -186,9 +191,7 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       );
     }
 
-    const arrayBuffer = await uploaded.arrayBuffer();
-    const pdfBytes = new Uint8Array(arrayBuffer);
-
+    const pdfBytes = new Uint8Array(await uploaded.arrayBuffer());
     const extracted = await extractAndValidatePdfBuffer(pdfBytes);
     if (!extracted.ok) {
       return c.json({ error: extracted.error }, 400);
@@ -202,8 +205,8 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
 
     const appId = `app-${crypto.randomUUID()}`;
     const createdAt = new Date().toISOString();
+    const cvForAi = prepareCvTextForAnalysis(extracted.text);
 
-    // Persist application immediately so even if AI fails, the submission is safely recorded
     await db.insert(applications).values({
       id: appId,
       jobId,
@@ -223,13 +226,12 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       createdAt,
     });
 
-    // Run LLM evaluation on backend; failures are recorded on the application rather than failing submission
     try {
       const analysis = await analyzer.analyze({
         jobTitle: job.title,
         jobDescription: job.description,
         requirements: jobReqs.map((r) => ({ text: r.text, type: r.type })),
-        cvText: extracted.text,
+        cvText: cvForAi,
       });
 
       await db
@@ -257,7 +259,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
         .where(eq(applications.id, appId));
     }
 
-    // Candidate response intentionally omits AI score, summary, and requirement verdicts
     const responsePayload: CandidateApplyResponse = {
       id: appId,
       jobId,
@@ -272,7 +273,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ application: responsePayload }, 201);
   });
 
-  // HR: List applications for a specific job, sorted by score descending, with status/search filters
   app.get('/hr/jobs/:id/applications', async (c) => {
     const jobId = c.req.param('id');
     const statusFilter = c.req.query('status');
@@ -286,7 +286,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ applications: apps });
   });
 
-  // HR: View single application full analysis detail
   app.get('/hr/applications/:id', async (c) => {
     const appId = c.req.param('id');
     const detail = await getHrApplicationDetailById(db, appId);
@@ -296,7 +295,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ application: detail });
   });
 
-  // HR: Update candidate status (new -> shortlisted / rejected)
   app.patch(
     '/hr/applications/:id/status',
     zValidator('json', UpdateApplicationStatusSchema, (result, c) => {
@@ -326,7 +324,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     }
   );
 
-  // HR: Re-run AI analysis for an application (especially when analysis failed)
   app.post('/hr/applications/:id/reanalyze', async (c) => {
     const appId = c.req.param('id');
     const [row] = await db
@@ -338,23 +335,25 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
     }
 
-    const [job] = await db.select().from(jobs).where(eq(jobs.id, row.jobId));
+    const [[job], jobReqs] = await Promise.all([
+      db.select().from(jobs).where(eq(jobs.id, row.jobId)),
+      db
+        .select()
+        .from(jobRequirements)
+        .where(eq(jobRequirements.jobId, row.jobId))
+        .orderBy(asc(jobRequirements.sortOrder)),
+    ]);
+
     if (!job) {
       return c.json({ error: 'Lowongan terkait tidak ditemukan.' }, 404);
     }
-
-    const jobReqs = await db
-      .select()
-      .from(jobRequirements)
-      .where(eq(jobRequirements.jobId, job.id))
-      .orderBy(asc(jobRequirements.sortOrder));
 
     try {
       const analysis = await analyzer.analyze({
         jobTitle: job.title,
         jobDescription: job.description,
         requirements: jobReqs.map((r) => ({ text: r.text, type: r.type })),
-        cvText: row.cvText,
+        cvText: prepareCvTextForAnalysis(row.cvText),
       });
 
       const analyzedAt = new Date().toISOString();
