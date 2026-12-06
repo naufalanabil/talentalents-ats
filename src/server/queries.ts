@@ -21,48 +21,76 @@ function safeJsonParse<T>(raw: string | null): T | null {
   }
 }
 
+function summarizeApps(
+  appList: Array<{ status: string; analysisStatus: string }>
+): JobSummary['stats'] {
+  let newCount = 0;
+  let shortlistedCount = 0;
+  let rejectedCount = 0;
+  let failedAnalysisCount = 0;
+
+  for (const app of appList) {
+    if (app.status === 'new') newCount += 1;
+    else if (app.status === 'shortlisted') shortlistedCount += 1;
+    else if (app.status === 'rejected') rejectedCount += 1;
+
+    if (app.analysisStatus === 'failed') failedAnalysisCount += 1;
+  }
+
+  return {
+    totalApplications: appList.length,
+    newCount,
+    shortlistedCount,
+    rejectedCount,
+    failedAnalysisCount,
+  };
+}
+
 export async function listJobSummaries(database: AtsDatabase): Promise<JobSummary[]> {
-  const allJobs = await database.select().from(jobs);
-  const allReqs = await database
-    .select()
-    .from(jobRequirements)
-    .orderBy(asc(jobRequirements.sortOrder));
-  const allApps = await database
-    .select({
-      jobId: applications.jobId,
-      status: applications.status,
-      analysisStatus: applications.analysisStatus,
-    })
-    .from(applications);
+  const [allJobs, allReqs, allApps] = await Promise.all([
+    database.select().from(jobs),
+    database.select().from(jobRequirements).orderBy(asc(jobRequirements.sortOrder)),
+    database
+      .select({
+        jobId: applications.jobId,
+        status: applications.status,
+        analysisStatus: applications.analysisStatus,
+      })
+      .from(applications),
+  ]);
+
+  const reqsByJobId = new Map<string, JobRequirementItem[]>();
+  for (const r of allReqs) {
+    const list = reqsByJobId.get(r.jobId) ?? [];
+    list.push({
+      id: r.id,
+      text: r.text,
+      type: r.type,
+      sortOrder: r.sortOrder,
+    });
+    reqsByJobId.set(r.jobId, list);
+  }
+
+  const appsByJobId = new Map<
+    string,
+    Array<{ status: string; analysisStatus: string }>
+  >();
+  for (const a of allApps) {
+    const list = appsByJobId.get(a.jobId) ?? [];
+    list.push({ status: a.status, analysisStatus: a.analysisStatus });
+    appsByJobId.set(a.jobId, list);
+  }
 
   const sortedJobs = [...allJobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  return sortedJobs.map((job) => {
-    const reqs: JobRequirementItem[] = allReqs
-      .filter((r) => r.jobId === job.id)
-      .map((r) => ({
-        id: r.id,
-        text: r.text,
-        type: r.type,
-        sortOrder: r.sortOrder,
-      }));
-
-    const jobApps = allApps.filter((a) => a.jobId === job.id);
-    return {
-      id: job.id,
-      title: job.title,
-      description: job.description,
-      createdAt: job.createdAt,
-      requirements: reqs,
-      stats: {
-        totalApplications: jobApps.length,
-        newCount: jobApps.filter((a) => a.status === 'new').length,
-        shortlistedCount: jobApps.filter((a) => a.status === 'shortlisted').length,
-        rejectedCount: jobApps.filter((a) => a.status === 'rejected').length,
-        failedAnalysisCount: jobApps.filter((a) => a.analysisStatus === 'failed').length,
-      },
-    };
-  });
+  return sortedJobs.map((job) => ({
+    id: job.id,
+    title: job.title,
+    description: job.description,
+    createdAt: job.createdAt,
+    requirements: reqsByJobId.get(job.id) ?? [],
+    stats: summarizeApps(appsByJobId.get(job.id) ?? []),
+  }));
 }
 
 export async function getJobSummaryById(
@@ -74,19 +102,20 @@ export async function getJobSummaryById(
     return null;
   }
 
-  const reqs = await database
-    .select()
-    .from(jobRequirements)
-    .where(eq(jobRequirements.jobId, jobId))
-    .orderBy(asc(jobRequirements.sortOrder));
-
-  const jobApps = await database
-    .select({
-      status: applications.status,
-      analysisStatus: applications.analysisStatus,
-    })
-    .from(applications)
-    .where(eq(applications.jobId, jobId));
+  const [reqs, jobApps] = await Promise.all([
+    database
+      .select()
+      .from(jobRequirements)
+      .where(eq(jobRequirements.jobId, jobId))
+      .orderBy(asc(jobRequirements.sortOrder)),
+    database
+      .select({
+        status: applications.status,
+        analysisStatus: applications.analysisStatus,
+      })
+      .from(applications)
+      .where(eq(applications.jobId, jobId)),
+  ]);
 
   return {
     id: job.id,
@@ -99,13 +128,7 @@ export async function getJobSummaryById(
       type: r.type,
       sortOrder: r.sortOrder,
     })),
-    stats: {
-      totalApplications: jobApps.length,
-      newCount: jobApps.filter((a) => a.status === 'new').length,
-      shortlistedCount: jobApps.filter((a) => a.status === 'shortlisted').length,
-      rejectedCount: jobApps.filter((a) => a.status === 'rejected').length,
-      failedAnalysisCount: jobApps.filter((a) => a.analysisStatus === 'failed').length,
-    },
+    stats: summarizeApps(jobApps),
   };
 }
 
@@ -124,12 +147,42 @@ export async function listHrApplicationsForJob(
     .from(applications)
     .where(eq(applications.jobId, jobId));
 
-  let items: ApplicationListItem[] = rows.map((row) => {
+  const statusFilter = options?.statusFilter;
+  const search = (options?.search || '').trim().toLowerCase();
+
+  const items: ApplicationListItem[] = [];
+  for (const row of rows) {
+    if (statusFilter === 'failed' && row.analysisStatus !== 'failed') {
+      continue;
+    }
+    if (
+      (statusFilter === 'new' ||
+        statusFilter === 'shortlisted' ||
+        statusFilter === 'rejected') &&
+      row.status !== statusFilter
+    ) {
+      continue;
+    }
+
     const profile = safeJsonParse<CandidateProfile>(row.aiProfileJson);
     const reqEvals = safeJsonParse<RequirementEvaluation[]>(row.aiRequirementsJson) ?? [];
-    const metCount = reqEvals.filter((r) => r.verdict === 'met').length;
 
-    return {
+    if (search) {
+      const matched =
+        row.candidateName.toLowerCase().includes(search) ||
+        row.candidateEmail.toLowerCase().includes(search) ||
+        (profile?.skills.some((s) => s.toLowerCase().includes(search)) ?? false);
+      if (!matched) {
+        continue;
+      }
+    }
+
+    let metCount = 0;
+    for (const r of reqEvals) {
+      if (r.verdict === 'met') metCount += 1;
+    }
+
+    items.push({
       id: row.id,
       jobId: row.jobId,
       candidateName: row.candidateName,
@@ -145,28 +198,7 @@ export async function listHrApplicationsForJob(
       requirementsTotalCount: reqEvals.length,
       createdAt: row.createdAt,
       analyzedAt: row.analyzedAt,
-    };
-  });
-
-  const statusFilter = options?.statusFilter;
-  if (statusFilter === 'failed') {
-    items = items.filter((i) => i.analysisStatus === 'failed');
-  } else if (
-    statusFilter === 'new' ||
-    statusFilter === 'shortlisted' ||
-    statusFilter === 'rejected'
-  ) {
-    items = items.filter((i) => i.status === statusFilter);
-  }
-
-  const search = (options?.search || '').trim().toLowerCase();
-  if (search) {
-    items = items.filter(
-      (i) =>
-        i.candidateName.toLowerCase().includes(search) ||
-        i.candidateEmail.toLowerCase().includes(search) ||
-        (i.profile?.skills.some((s) => s.toLowerCase().includes(search)) ?? false)
-    );
+    });
   }
 
   return sortApplicationsForHr(items);
