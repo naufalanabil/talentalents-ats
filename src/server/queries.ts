@@ -12,13 +12,15 @@ import type {
   RequirementEvaluation,
 } from '../lib/types.ts';
 
+export type ApplicationStatus = 'new' | 'shortlisted' | 'rejected';
+
 type CacheEntry<T> = {
   expiresAt: number;
   value: T;
 };
 
 const QUERY_CACHE = new Map<string, CacheEntry<unknown>>();
-const DEFAULT_TTL_MS = 15_000;
+const DEFAULT_TTL_MS = 3_000;
 
 function getCached<T>(key: string): T | null {
   const entry = QUERY_CACHE.get(key) as CacheEntry<T> | undefined;
@@ -47,6 +49,15 @@ export function invalidateQueryCache(prefix?: string): void {
     if (key.startsWith(prefix)) {
       QUERY_CACHE.delete(key);
     }
+  }
+}
+
+export function invalidateApplicationCaches(jobId: string, appId?: string): void {
+  invalidateQueryCache('jobs:summaries');
+  invalidateQueryCache(`job:${jobId}`);
+  invalidateQueryCache(`hr-apps:${jobId}:`);
+  if (appId) {
+    invalidateQueryCache(`hr-app-detail:${appId}`);
   }
 }
 
@@ -332,4 +343,23 @@ export async function getHrApplicationDetailById(
   };
 
   return setCached(cacheKey, detail);
+}
+
+export async function updateApplicationStatus(
+  database: AtsDatabase,
+  appId: string,
+  nextStatus: ApplicationStatus
+): Promise<ApplicationDetail | null> {
+  const [updated] = await database
+    .update(applications)
+    .set({ status: nextStatus })
+    .where(eq(applications.id, appId))
+    .returning();
+
+  if (!updated) {
+    return null;
+  }
+
+  invalidateApplicationCaches(updated.jobId, updated.id);
+  return getHrApplicationDetailById(database, updated.id);
 }

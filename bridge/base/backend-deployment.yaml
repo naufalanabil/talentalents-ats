@@ -1,0 +1,59 @@
+#! backend-deployment.yaml
+# Generated code, do not edit
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: backend
+    namespace: talentalens-ats
+    labels:
+        com.docker.compose.project: talentalens-ats
+        com.docker.compose.service: backend
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            com.docker.compose.project: talentalens-ats
+            com.docker.compose.service: backend
+    strategy:
+        type: Recreate
+    template:
+        metadata:
+            labels:
+                com.docker.compose.project: talentalens-ats
+                com.docker.compose.service: backend
+                com.docker.compose.network.default: "true"
+        spec:
+            restartPolicy: unless-stopped
+            containers:
+                - name: backend
+                  image: talentalens-ats-backend
+                  imagePullPolicy: IfNotPresent
+                  env:
+                    - name: DATABASE_URL
+                      value: "/app/data/ats.db"
+                    - name: GEMINI_API_KEY
+                      valueFrom:
+                        secretKeyRef:
+                          name: backend-secrets
+                          key: GEMINI_API_KEY
+                    - name: GEMINI_MODEL
+                      value: "gemini-4-hydrogen"
+                    - name: PORT
+                      value: "8787"
+                    - name: TURSO_AUTH_TOKEN
+                      valueFrom:
+                        secretKeyRef:
+                          name: backend-secrets
+                          key: TURSO_AUTH_TOKEN
+                    - name: TURSO_DATABASE_URL
+                      value: "libsql://talentalens-ats-transcendent-aries-tpm3mr.aws-ap-southeast-1.turso.io"
+                  ports:
+                    - name: backend-8787
+                      containerPort: 8787
+                  volumeMounts:
+                    - name: app-data
+                      mountPath: /app/data
+            volumes:
+                - name: app-data
+                  persistentVolumeClaim:
+                    claimName: backend-ats-data

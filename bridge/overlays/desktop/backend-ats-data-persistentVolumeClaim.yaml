@@ -1,0 +1,9 @@
+#! backend-ats-data-persistentVolumeClaim.yaml
+# Generated code, do not edit
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: backend-ats-data
+    namespace: talentalens-ats
+spec:
+    storageClassName: "hostpath" # see docker/desktop-storage-provisioner
