@@ -18,8 +18,8 @@ export interface CvAnalyzer {
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as const;
-const REQUEST_TIMEOUT_MS = 30_000;
-const MAX_ATTEMPTS = 4;
+const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_ATTEMPTS = 3;
 const MIN_REQUEST_GAP_MS = 150;
 const MAX_BACKOFF_MS = 10_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
