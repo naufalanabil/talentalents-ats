@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "NODE_ENV=production next build",
+    "build": "next build",
     "preview": "NODE_ENV=production next start",
     "clean": "rm -rf .next dist server.js",
     "lint": "tsc --noEmit",
