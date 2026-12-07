@@ -17,7 +17,7 @@ export interface CvAnalyzer {
 }
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const PREFERRED_MODEL = 'gemini-3.6-flash';
+const SECONDARY_MODEL = 'gemini-3.6-flash';
 const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
@@ -352,10 +352,15 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
     });
 
     const prompt = buildAnalysisPrompt(input);
-    // Prefer the model that still had quota in the user's AI Studio screenshot,
-    // even when GEMINI_MODEL is set to a model whose project limit is exhausted.
+    // Respect GEMINI_MODEL as the primary model and use Gemini 3.6 as the
+    // first fallback, before the other configured fallback models.
+    const configuredModels = getCandidateModels(this.model);
     const modelsToTry = Array.from(
-      new Set([PREFERRED_MODEL, ...getCandidateModels(this.model)])
+      new Set([
+        configuredModels[0] ?? DEFAULT_MODEL,
+        SECONDARY_MODEL,
+        ...configuredModels.slice(1),
+      ])
     );
     let modelIndex = 0;
     let lastError: unknown;
