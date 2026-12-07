@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, Briefcase, CheckCircle2, Clock, Plus, Users } from 'lucide-react';
-import { fetchJobs } from '../lib/api-client';
+import { AlertTriangle, ArrowRight, Briefcase, CheckCircle2, Clock, Plus, Trash2, Users } from 'lucide-react';
+import { deleteJob, fetchJobs } from '../lib/api-client';
 import type { JobSummary } from '../lib/types';
 import { EmptyState, ErrorBanner, TableSkeleton } from '../components/States';
 
@@ -11,6 +11,8 @@ export function HrDashboardPage({ initialJobs }: { initialJobs?: JobSummary[] })
   const [jobs, setJobs] = useState<JobSummary[]>(initialJobs ?? []);
   const [loading, setLoading] = useState(initialJobs === undefined);
   const [error, setError] = useState<string | null>(null);
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+
   async function loadDashboard(silent = false) {
     if (!silent) {
       setLoading(true);
@@ -35,6 +37,24 @@ export function HrDashboardPage({ initialJobs }: { initialJobs?: JobSummary[] })
       setJobs(initialJobs);
     }
   }, [initialJobs]);
+
+  async function handleDeleteJob(job: JobSummary) {
+    const confirmed = window.confirm(
+      `Hapus lowongan "${job.title}"? Semua persyaratan dan lamaran kandidat pada lowongan ini juga akan dihapus permanen.`
+    );
+    if (!confirmed) return;
+
+    setDeletingJobId(job.id);
+    setError(null);
+    try {
+      await deleteJob(job.id);
+      setJobs((currentJobs) => currentJobs.filter((item) => item.id !== job.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus lowongan.');
+    } finally {
+      setDeletingJobId(null);
+    }
+  }
 
   useEffect(() => {
     void loadDashboard(initialJobs !== undefined);
@@ -335,14 +355,26 @@ export function HrDashboardPage({ initialJobs }: { initialJobs?: JobSummary[] })
                           </div>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          <Link
-                            href={`/hr/jobs/${job.id}`}
-                            aria-label={`Tinjau kandidat ${job.title}`}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-2xs transition-all hover:from-indigo-700 hover:to-blue-700"
-                          >
-                            <span>Tinjau Kandidat</span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
+                          <div className="flex items-center justify-end gap-2">
+                            <Link
+                              href={`/hr/jobs/${job.id}`}
+                              aria-label={`Tinjau kandidat ${job.title}`}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 text-xs font-semibold text-white whitespace-nowrap shadow-2xs transition-all hover:from-indigo-700 hover:to-blue-700"
+                            >
+                              <span>Tinjau Kandidat</span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteJob(job)}
+                              disabled={deletingJobId === job.id}
+                              aria-label={`Hapus lowongan ${job.title}`}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 shadow-2xs transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{deletingJobId === job.id ? 'Menghapus...' : 'Hapus'}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

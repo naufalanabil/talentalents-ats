@@ -42,6 +42,13 @@ export async function createJob(payload: {
   return data.job;
 }
 
+export async function deleteJob(jobId: string): Promise<{ ok: boolean; id: string }> {
+  const res = await fetch(`/api/hr/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+  });
+  return parseJsonOrThrow(res);
+}
+
 export async function submitApplication(
   jobId: string,
   payload: { name: string; email: string; cv: File }
