@@ -22,7 +22,8 @@ const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MAX_CONCURRENT_ANALYSES = 1;
-const MIN_REQUEST_GAP_MS = 10_000;
+// Gemini 3.6 Flash is limited to 5 requests per minute on the shown free tier.
+const MIN_REQUEST_GAP_MS = 15_000;
 const MAX_BACKOFF_MS = 25_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
 
@@ -405,13 +406,22 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
         ) {
           break;
         }
+        const modelDailyQuotaReached =
+          isDailyQuotaError(err) && isModelSpecificQuotaError(err);
+        if (modelDailyQuotaReached && modelIndex + 1 < modelsToTry.length) {
+          modelIndex += 1;
+          // A daily quota cannot recover by waiting on the same model.
+          continue;
+        }
+        if (isRateLimitError(err)) {
+          // RPM limits are temporary, so respect the cooldown before retrying
+          // the preferred model instead of immediately spending other models' quota.
+          await sleep(computeRetryDelayMs(err, attempt));
+          continue;
+        }
         if (isModelFallbackError(err) && modelIndex + 1 < modelsToTry.length) {
           modelIndex += 1;
-          // A model-specific quota cannot recover by waiting on the same model;
-          // move straight to the next Gemini model with its own quota.
-          if (!isRateLimitError(err)) {
-            await sleep(computeRetryDelayMs(err, attempt));
-          }
+          await sleep(computeRetryDelayMs(err, attempt));
           continue;
         }
         const backoffMs = computeRetryDelayMs(err, attempt);
