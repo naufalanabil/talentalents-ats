@@ -598,8 +598,11 @@ http://localhost:3001/api/health
 ```
 
 Port backend di host adalah `3001`; frontend menggunakan rewrite `/api/*` untuk meneruskan permintaan ke backend di dalam jaringan Docker.
+Di dalam jaringan tersebut, alamat backend adalah `http://backend:8787`. Compose menunggu backend lolos health check sebelum menyalakan frontend.
 
 > Docker frontend menggunakan port `3000`. Hentikan server lokal `npm run dev` sebelum menjalankan Docker jika keduanya memakai port yang sama.
+
+`localhost` hanya dapat diakses selama komputer, Docker Desktop, dan container aplikasi menyala serta terhubung ke jaringan. Jika komputer atau container dimatikan, aplikasi lokal tidak dapat diakses. Agar aplikasi tetap tersedia saat komputer mati, gunakan deployment online.
 
 ### Langkah 3 — Memeriksa Container
 
@@ -608,6 +611,7 @@ docker compose ps
 ```
 
 Perintah tersebut menampilkan status container yang sedang berjalan.
+Status `healthy` menandakan pemeriksaan koneksi service berhasil. Backend health check dapat dibuka langsung melalui `http://localhost:3001/api/health`.
 
 ### Langkah 4 — Melihat Log
 
@@ -616,6 +620,13 @@ docker compose logs -f
 ```
 
 Untuk melihat log service tertentu, gunakan nama service yang sesuai dengan `docker-compose.yml`.
+
+```powershell
+docker compose logs -f frontend
+docker compose logs -f backend
+```
+
+Tekan `Ctrl+C` untuk berhenti mengikuti log. Perintah ini tidak mematikan container.
 
 ### Langkah 5 — Restart Container
 
@@ -638,6 +649,18 @@ docker compose down
 ```
 
 Perintah tersebut menghentikan dan menghapus container tanpa menghapus named volume database.
+
+Untuk menghentikan sementara container tanpa menghapusnya, gunakan:
+
+```bash
+docker compose stop
+```
+
+Jalankan kembali container yang dihentikan dengan:
+
+```bash
+docker compose start
+```
 
 **Perhatian:** Jangan menjalankan `docker compose down -v` jika ingin mempertahankan data karena perintah tersebut juga menghapus volume `ats_data`.
 
@@ -709,10 +732,14 @@ Contoh error:
 Port 3000 is already in use
 ```
 
+Port 3000 dipakai frontend Docker maupun server lokal `npm run dev`; jalankan salah satu mode pada satu waktu.
+
 Solusi:
 
-- Hentikan aplikasi lain yang menggunakan port 3000.
-- Atau ubah nilai `PORT` pada `.env` apabila konfigurasi server mendukung port tersebut.
+1. Jika terminal sedang menjalankan `npm run dev`, tekan `Ctrl+C` di terminal tersebut sebelum menyalakan Docker.
+2. Jika ingin berpindah dari Docker ke server lokal, jalankan `docker compose down` terlebih dahulu.
+3. Jalankan `docker compose ps` untuk melihat container dan port yang sedang dipakai.
+4. Jika Docker tetap melaporkan port 3000 terpakai padahal frontend tidak aktif, periksa aplikasi lain atau service Kubernetes Docker Desktop yang mungkin menerbitkan port 3000.
 
 ### 9.6 Database SQLite Gagal Dibuka
 
