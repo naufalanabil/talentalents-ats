@@ -128,6 +128,17 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     }
   );
 
+  app.delete('/hr/jobs/:id', async (c) => {
+    const jobId = c.req.param('id');
+    const [existing] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
+    if (!existing) {
+      return c.json({ error: 'Lowongan tidak ditemukan.' }, 404);
+    }
+
+    await db.delete(jobs).where(eq(jobs.id, jobId));
+    return c.json({ ok: true, id: jobId });
+  });
+
   app.post('/jobs/:id/apply', async (c) => {
     const jobId = c.req.param('id');
     const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));

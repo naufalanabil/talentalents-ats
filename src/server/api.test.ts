@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { createDatabase, ensureSchema } from '../db/index.ts';
-import { applications } from '../db/schema.ts';
+import { applications, jobRequirements, jobs } from '../db/schema.ts';
 import { ensureDatabaseSeeded } from '../db/seed.ts';
 import {
   computeRetryDelayMs,
@@ -115,6 +115,44 @@ test('HR can create a job with Zod validation and list it', async () => {
     assert.equal(listRes.status, 200);
     const listJson = (await listRes.json()) as { jobs: Array<{ id: string }> };
     assert.equal(listJson.jobs.length, 1);
+  } finally {
+    client.close();
+  }
+});
+
+test('HR can delete a job and its requirements and applications', async () => {
+  const { db, client } = createDatabase(':memory:');
+  try {
+    await ensureSchema(client);
+    await ensureDatabaseSeeded(db);
+    const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
+
+    const deleteRes = await app.request('/api/hr/jobs/fe-dev', {
+      method: 'DELETE',
+    });
+    assert.equal(deleteRes.status, 200);
+    const deleteJson = (await deleteRes.json()) as { ok: boolean; id: string };
+    assert.equal(deleteJson.ok, true);
+    assert.equal(deleteJson.id, 'fe-dev');
+
+    const remainingJobs = await db.select().from(jobs).where(eq(jobs.id, 'fe-dev'));
+    const remainingRequirements = await db
+      .select()
+      .from(jobRequirements)
+      .where(eq(jobRequirements.jobId, 'fe-dev'));
+    const remainingApplications = await db
+      .select()
+      .from(applications)
+      .where(eq(applications.jobId, 'fe-dev'));
+
+    assert.equal(remainingJobs.length, 0);
+    assert.equal(remainingRequirements.length, 0);
+    assert.equal(remainingApplications.length, 0);
+
+    const missingRes = await app.request('/api/hr/jobs/fe-dev', {
+      method: 'DELETE',
+    });
+    assert.equal(missingRes.status, 404);
   } finally {
     client.close();
   }
