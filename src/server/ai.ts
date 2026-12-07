@@ -126,6 +126,37 @@ function isDailyQuotaError(err: unknown): boolean {
   );
 }
 
+function isModelSpecificQuotaError(err: unknown): boolean {
+  const raw = getErrorMessage(err);
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return false;
+
+  try {
+    const payload = JSON.parse(raw.slice(start, end + 1)) as {
+      error?: { details?: Array<Record<string, unknown>> };
+    };
+    const details = payload.error?.details ?? [];
+    return details.some((detail) => {
+      const violations = Array.isArray(detail.violations)
+        ? (detail.violations as Array<Record<string, unknown>>)
+        : [];
+      return violations.some((violation) => {
+        const quotaId = String(violation.quotaId ?? '').toUpperCase();
+        const dimensions = violation.quotaDimensions;
+        return (
+          quotaId.includes('PERMODEL') ||
+          (typeof dimensions === 'object' &&
+            dimensions !== null &&
+            'model' in dimensions)
+        );
+      });
+    });
+  } catch {
+    return false;
+  }
+}
+
 export function isServiceUnavailableError(err: unknown): boolean {
   const upper = getErrorMessage(err).toUpperCase();
   return (
@@ -204,6 +235,9 @@ export function formatFriendlyAiError(err: unknown): string {
   }
   if (isRateLimitError(err)) {
     if (isDailyQuotaError(err)) {
+      if (isModelSpecificQuotaError(err)) {
+        return 'Kuota harian model Gemini ini tercapai dan model cadangan juga belum berhasil. Coba lagi setelah kuota direset atau tingkatkan batas proyek.';
+      }
       return 'Kuota harian Gemini untuk proyek ini sudah tercapai. Analisis dapat dicoba lagi setelah kuota direset atau setelah batas proyek ditingkatkan.';
     }
     return 'Batas kuota / rate limit layanan AI tercapai. Silakan jalankan ulang analisis beberapa saat lagi.';
@@ -355,7 +389,7 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
         lastError = err;
         if (
           isNonRetryableError(err) ||
-          isDailyQuotaError(err) ||
+          (isDailyQuotaError(err) && !isModelSpecificQuotaError(err)) ||
           attempt === MAX_ATTEMPTS
         ) {
           break;
