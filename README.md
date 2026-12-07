@@ -560,109 +560,107 @@ Copy-Item .env.example .env
 
 Isi `GEMINI_API_KEY` di `.env` dengan API key Anda. Simpan key hanya di file `.env` lokal; jangan masukkan API key asli ke README atau unggah file `.env` ke GitHub.
 
-### Langkah 1 — Build dan Menjalankan Container
+### Langkah 1 — Menjalankan Pertama Kali
 
-Buka terminal pada direktori utama project, kemudian jalankan:
+Pastikan Docker Desktop sudah terbuka dan status Docker Engine menunjukkan **Running**. Buka PowerShell di direktori utama repository, lalu jalankan:
 
-```bash
-docker compose up --build
-```
-
-Docker akan melakukan proses:
-
-1. Membaca konfigurasi `docker-compose.yml`.
-2. Membuat image frontend dan backend.
-3. Menginstal dependency yang diperlukan.
-4. Menjalankan container.
-5. Menghubungkan frontend dengan backend.
-6. Menyiapkan penyimpanan database SQLite melalui named volume.
-
-Untuk menjalankan container di latar belakang:
-
-```bash
+```powershell
 docker compose up --build -d
 ```
 
-### Langkah 2 — Mengakses Aplikasi
+Perintah tersebut membangun image frontend dan backend, membuat jaringan Docker, lalu menjalankan keduanya di latar belakang. Compose menunggu health check backend berhasil sebelum menyalakan frontend. Database disimpan di named volume `ats_data`.
 
-**Frontend Next.js:**
+### Langkah 2 — Menjalankan Lagi di Hari Berikutnya
+
+Setiap kali ingin menyalakan aplikasi, pastikan Docker Desktop berjalan, buka PowerShell pada folder project, lalu jalankan:
+
+```powershell
+docker compose up -d
+```
+
+Jika ada perubahan kode baru dari GitHub, ambil perubahan dan build ulang:
+
+```powershell
+git pull
+docker compose up --build -d
+```
+
+### Langkah 3 — Memastikan Frontend dan Backend Terhubung
+
+Periksa status kedua container:
+
+```powershell
+docker compose ps
+```
+
+Tunggu sampai kolom status menunjukkan `healthy` untuk backend dan frontend. Jika status belum sehat, lihat log dengan langkah pada bagian berikutnya.
+
+**Frontend:**
 
 ```text
 http://localhost:3000
 ```
 
-**Backend Hono (health check):**
+**Backend health check:**
 
 ```text
 http://localhost:3001/api/health
 ```
 
-Port backend di host adalah `3001`; frontend menggunakan rewrite `/api/*` untuk meneruskan permintaan ke backend di dalam jaringan Docker.
-Di dalam jaringan tersebut, alamat backend adalah `http://backend:8787`. Compose menunggu backend lolos health check sebelum menyalakan frontend.
+Health check backend akan menampilkan JSON dengan `"ok": true`. Frontend berkomunikasi dengan backend melalui jaringan internal Docker pada `http://backend:8787`; port `3001` disediakan untuk pemeriksaan dari browser host.
 
-> Docker frontend menggunakan port `3000`. Hentikan server lokal `npm run dev` sebelum menjalankan Docker jika keduanya memakai port yang sama.
+> Jangan jalankan `npm run dev` bersamaan dengan frontend Docker. Keduanya memakai port 3000. Untuk berpindah ke mode lokal, hentikan Docker terlebih dahulu.
 
-`localhost` hanya dapat diakses selama komputer, Docker Desktop, dan container aplikasi menyala serta terhubung ke jaringan. Jika komputer atau container dimatikan, aplikasi lokal tidak dapat diakses. Agar aplikasi tetap tersedia saat komputer mati, gunakan deployment online.
+`localhost` hanya tersedia saat komputer, Docker Desktop, dan container menyala. Jika komputer atau container mati, aplikasi lokal tidak dapat diakses. Agar tetap tersedia saat komputer mati, gunakan deployment online.
 
-### Langkah 3 — Memeriksa Container
+### Langkah 4 — Melihat Output di Terminal
 
-```bash
-docker compose ps
-```
+Untuk mengikuti log frontend dan backend:
 
-Perintah tersebut menampilkan status container yang sedang berjalan.
-Status `healthy` menandakan pemeriksaan koneksi service berhasil. Backend health check dapat dibuka langsung melalui `http://localhost:3001/api/health`.
-
-### Langkah 4 — Melihat Log
-
-```bash
+```powershell
 docker compose logs -f
 ```
 
-Untuk melihat log service tertentu, gunakan nama service yang sesuai dengan `docker-compose.yml`.
+Untuk melihat satu service saja:
 
 ```powershell
 docker compose logs -f frontend
 docker compose logs -f backend
 ```
 
-Tekan `Ctrl+C` untuk berhenti mengikuti log. Perintah ini tidak mematikan container.
+Tekan `Ctrl+C` untuk berhenti mengikuti log; container tetap berjalan.
 
-### Langkah 5 — Restart Container
+Jika tidak ada output karena container belum berjalan, jalankan `docker compose up -d`, lalu ulangi perintah log.
 
-```bash
+### Langkah 5 — Restart dan Menghentikan Aplikasi
+
+Restart kedua service:
+
+```powershell
 docker compose restart
 ```
 
-Database tetap tersimpan karena menggunakan named volume `ats_data`.
+Hentikan sementara container dan jaringan tetap tersedia:
 
-Lokasi database di dalam container:
-
-```text
-/app/data/ats.db
-```
-
-### Langkah 6 — Menghentikan Container
-
-```bash
-docker compose down
-```
-
-Perintah tersebut menghentikan dan menghapus container tanpa menghapus named volume database.
-
-Untuk menghentikan sementara container tanpa menghapusnya, gunakan:
-
-```bash
+```powershell
 docker compose stop
 ```
 
-Jalankan kembali container yang dihentikan dengan:
+Nyalakan kembali container yang dihentikan:
 
-```bash
+```powershell
 docker compose start
 ```
 
-**Perhatian:** Jangan menjalankan `docker compose down -v` jika ingin mempertahankan data karena perintah tersebut juga menghapus volume `ats_data`.
+Atau hentikan sekaligus hapus container dan jaringan (database tetap tersimpan):
+
+```powershell
+docker compose down
+```
+
+Untuk menjalankan lagi setelah `down`, gunakan `docker compose up -d`. Jangan jalankan `docker compose down -v` jika ingin mempertahankan database; opsi `-v` menghapus volume `ats_data`.
+
+Lokasi database di dalam container adalah `/app/data/ats.db`.
 
 ---
 
