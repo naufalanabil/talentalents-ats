@@ -158,6 +158,43 @@ test('HR can delete a job and its requirements and applications', async () => {
   }
 });
 
+test('HR can delete one candidate application without affecting other applications', async () => {
+  const { db, client } = createDatabase(':memory:');
+  try {
+    await ensureSchema(client);
+    await ensureDatabaseSeeded(db);
+    const app = createApiApp({ db, analyzer: buildSuccessAnalyzer() });
+    const before = await db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(eq(applications.jobId, 'fe-dev'));
+    assert.equal(before.length, 6);
+
+    const targetId = before[0].id;
+    const deleteRes = await app.request(`/api/hr/applications/${targetId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(deleteRes.status, 200);
+    const deleteJson = (await deleteRes.json()) as { ok: boolean; id: string };
+    assert.equal(deleteJson.ok, true);
+    assert.equal(deleteJson.id, targetId);
+
+    const remaining = await db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(eq(applications.jobId, 'fe-dev'));
+    assert.equal(remaining.length, 5);
+    assert.ok(remaining.every((item) => item.id !== targetId));
+
+    const missingRes = await app.request(`/api/hr/applications/${targetId}`, {
+      method: 'DELETE',
+    });
+    assert.equal(missingRes.status, 404);
+  } finally {
+    client.close();
+  }
+});
+
 test('Candidate apply rejects non-PDF files and hides AI results on valid PDF submission', async () => {
   const { db, client } = createDatabase(':memory:');
   try {

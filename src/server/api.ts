@@ -309,6 +309,20 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     return c.json({ application: detail });
   });
 
+  app.delete('/hr/applications/:id', async (c) => {
+    const appId = c.req.param('id');
+    const [existing] = await db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(eq(applications.id, appId));
+    if (!existing) {
+      return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
+    }
+
+    await db.delete(applications).where(eq(applications.id, appId));
+    return c.json({ ok: true, id: appId });
+  });
+
   app.patch(
     '/hr/applications/:id/status',
     zValidator('json', UpdateApplicationStatusSchema, (result, c) => {

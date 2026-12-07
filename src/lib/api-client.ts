@@ -92,6 +92,15 @@ export async function fetchApplicationDetail(appId: string): Promise<Application
   return data.application;
 }
 
+export async function deleteApplication(
+  appId: string
+): Promise<{ ok: boolean; id: string }> {
+  const res = await fetch(`/api/hr/applications/${encodeURIComponent(appId)}`, {
+    method: 'DELETE',
+  });
+  return parseJsonOrThrow(res);
+}
+
 export async function updateApplicationStatus(
   appId: string,
   status: ApplicationStatus
