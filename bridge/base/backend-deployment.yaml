@@ -37,7 +37,7 @@ spec:
                           name: backend-secrets
                           key: GEMINI_API_KEY
                     - name: GEMINI_MODEL
-                      value: "gemini-2.5-flash"
+                      value: "gemini-4-hydrogen"
                     - name: PORT
                       value: "8787"
                     - name: TURSO_AUTH_TOKEN
