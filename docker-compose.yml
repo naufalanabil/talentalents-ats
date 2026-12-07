@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     ports:
-      - "8788:8787"
+      - "3001:8787"
     environment:
       - PORT=8787
       - DATABASE_URL=/app/data/ats.db
@@ -21,7 +21,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
     ports:
-      - "3001:3000"
+      - "3000:3000"
     environment:
       - PORT=3000
       - BACKEND_URL=http://backend:8787

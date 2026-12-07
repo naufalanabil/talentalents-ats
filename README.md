@@ -550,7 +550,15 @@ Pastikan:
 - Docker Desktop sudah terinstal.
 - Docker Engine dalam keadaan aktif.
 - Docker Compose tersedia.
-- File `.env` sudah dibuat dan berisi API Key Gemini yang valid.
+- File `.env` sudah dibuat dari `.env.example` dan berisi API Key Gemini yang valid.
+
+Jika belum memiliki `.env`, buat dari PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Isi `GEMINI_API_KEY` di `.env` dengan API key Anda. Simpan key hanya di file `.env` lokal; jangan masukkan API key asli ke README atau unggah file `.env` ke GitHub.
 
 ### Langkah 1 — Build dan Menjalankan Container
 
@@ -583,13 +591,15 @@ docker compose up --build -d
 http://localhost:3000
 ```
 
-**Backend Hono:**
+**Backend Hono (health check):**
 
 ```text
-http://localhost:8787
+http://localhost:3001/api/health
 ```
 
-Frontend menggunakan rewrite `/api/*` untuk meneruskan permintaan ke backend.
+Port backend di host adalah `3001`; frontend menggunakan rewrite `/api/*` untuk meneruskan permintaan ke backend di dalam jaringan Docker.
+
+> Docker frontend menggunakan port `3000`. Hentikan server lokal `npm run dev` sebelum menjalankan Docker jika keduanya memakai port yang sama.
 
 ### Langkah 3 — Memeriksa Container
 
