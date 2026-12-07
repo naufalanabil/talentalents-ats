@@ -20,6 +20,7 @@ const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
+const MAX_CONCURRENT_ANALYSES = 2;
 const MIN_REQUEST_GAP_MS = 150;
 const MAX_BACKOFF_MS = 10_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
@@ -166,8 +167,11 @@ export function computeRetryDelayMs(
   if (hintedMs !== null) {
     return Math.min(MAX_BACKOFF_MS, hintedMs + jitterMs);
   }
-  const baseMs =
-    isRateLimitError(err) || isServiceUnavailableError(err) ? 2500 : 1000;
+  const baseMs = isRateLimitError(err)
+    ? 2500
+    : isServiceUnavailableError(err)
+      ? 500
+      : 1000;
   return Math.min(MAX_BACKOFF_MS, baseMs * 2 ** (attempt - 1) + jitterMs);
 }
 
@@ -231,7 +235,8 @@ function buildAnalysisPrompt(input: AnalyzeCvInput): string {
 
 export class GeminiCvAnalyzer implements CvAnalyzer {
   private readonly model: string;
-  private analysisQueue: Promise<void> = Promise.resolve();
+  private activeAnalyses = 0;
+  private readonly analysisWaiters: Array<() => void> = [];
   private lastCallTimestamp = 0;
 
   constructor(model?: string) {
@@ -246,10 +251,25 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
     this.lastCallTimestamp = Date.now();
   }
 
+  private async acquireAnalysisSlot(): Promise<void> {
+    if (this.activeAnalyses >= MAX_CONCURRENT_ANALYSES) {
+      await new Promise<void>((resolve) => this.analysisWaiters.push(resolve));
+    }
+    this.activeAnalyses += 1;
+  }
+
+  private releaseAnalysisSlot(): void {
+    this.activeAnalyses -= 1;
+    this.analysisWaiters.shift()?.();
+  }
+
   async analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput> {
-    const queuedAnalysis = this.analysisQueue.then(() => this.analyzeWithRetries(input));
-    this.analysisQueue = queuedAnalysis.then(() => undefined, () => undefined);
-    return queuedAnalysis;
+    await this.acquireAnalysisSlot();
+    try {
+      return await this.analyzeWithRetries(input);
+    } finally {
+      this.releaseAnalysisSlot();
+    }
   }
 
   private async analyzeWithRetries(input: AnalyzeCvInput): Promise<AiAnalysisOutput> {
