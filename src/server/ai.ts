@@ -17,7 +17,13 @@ export interface CvAnalyzer {
 }
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
+// Try Gemini 3.6 first: it has a separate model quota and may remain available
+// when the Flash-Lite and newer Flash models are rate-limited.
+const FALLBACK_MODELS = [
+  'gemini-3.6-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MAX_CONCURRENT_ANALYSES = 1;
