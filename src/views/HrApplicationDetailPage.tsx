@@ -13,11 +13,9 @@ import {
   Copy,
   RefreshCw,
   RotateCcw,
-  Trash2,
   XCircle,
 } from 'lucide-react';
 import {
-  deleteApplication,
   fetchApplicationDetail,
   reanalyzeApplication,
   updateApplicationStatus,
@@ -49,7 +47,6 @@ export function HrApplicationDetailPage({ initialApp }: { initialApp?: Applicati
   const [actionError, setActionError] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [showRawCv, setShowRawCv] = useState(false);
   const [copiedCv, setCopiedCv] = useState(false);
 
@@ -114,28 +111,6 @@ export function HrApplicationDetailPage({ initialApp }: { initialApp?: Applicati
       setActionError(err instanceof Error ? err.message : 'Gagal menjalankan ulang analisis.');
     } finally {
       setReanalyzing(false);
-    }
-  }
-
-  async function handleDeleteApplication() {
-    if (!app) return;
-    const confirmed = window.confirm(
-      `Hapus kandidat "${app.candidateName}"? Lamaran, CV, dan hasil analisisnya akan dihapus permanen.`
-    );
-    if (!confirmed) {
-      return;
-    }
-
-    setActionError(null);
-    setDeleting(true);
-    try {
-      await deleteApplication(app.id);
-      router.push(`/hr/jobs/${app.jobId}`);
-      router.refresh();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal menghapus kandidat.');
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -221,15 +196,6 @@ export function HrApplicationDetailPage({ initialApp }: { initialApp?: Applicati
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={deleting}
-                    onClick={() => void handleDeleteApplication()}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-md border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-800 whitespace-nowrap transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{deleting ? 'Menghapus...' : 'Hapus Kandidat'}</span>
-                  </button>
                   <button
                     type="button"
                     disabled={updatingStatus || app.status === 'shortlisted'}

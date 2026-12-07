@@ -42,13 +42,6 @@ export async function createJob(payload: {
   return data.job;
 }
 
-export async function deleteJob(jobId: string): Promise<{ ok: boolean; id: string }> {
-  const res = await fetch(`/api/hr/jobs/${encodeURIComponent(jobId)}`, {
-    method: 'DELETE',
-  });
-  return parseJsonOrThrow(res);
-}
-
 export async function submitApplication(
   jobId: string,
   payload: { name: string; email: string; cv: File }
@@ -90,15 +83,6 @@ export async function fetchApplicationDetail(appId: string): Promise<Application
   });
   const data = await parseJsonOrThrow<{ application: ApplicationDetail }>(res);
   return data.application;
-}
-
-export async function deleteApplication(
-  appId: string
-): Promise<{ ok: boolean; id: string }> {
-  const res = await fetch(`/api/hr/applications/${encodeURIComponent(appId)}`, {
-    method: 'DELETE',
-  });
-  return parseJsonOrThrow(res);
 }
 
 export async function updateApplicationStatus(

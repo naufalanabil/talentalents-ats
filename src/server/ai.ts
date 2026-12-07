@@ -16,10 +16,10 @@ export interface CvAnalyzer {
   analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput>;
 }
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'] as const;
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
 const REQUEST_TIMEOUT_MS = 12_000;
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 4;
 const MIN_REQUEST_GAP_MS = 150;
 const MAX_BACKOFF_MS = 10_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
@@ -115,13 +115,20 @@ export function isRateLimitError(err: unknown): boolean {
   );
 }
 
+export function isServiceUnavailableError(err: unknown): boolean {
+  const upper = getErrorMessage(err).toUpperCase();
+  return (
+    upper.includes('503') ||
+    upper.includes('UNAVAILABLE') ||
+    upper.includes('OVERLOADED')
+  );
+}
+
 export function isModelFallbackError(err: unknown): boolean {
   const upper = getErrorMessage(err).toUpperCase();
   return (
     isRateLimitError(err) ||
-    upper.includes('503') ||
-    upper.includes('UNAVAILABLE') ||
-    upper.includes('OVERLOADED') ||
+    isServiceUnavailableError(err) ||
     upper.includes('NOT_FOUND') ||
     upper.includes('404')
   );
@@ -152,7 +159,8 @@ export function computeRetryDelayMs(
   if (hintedMs !== null) {
     return Math.min(MAX_BACKOFF_MS, hintedMs + jitterMs);
   }
-  const baseMs = isRateLimitError(err) ? 2500 : 1000;
+  const baseMs =
+    isRateLimitError(err) || isServiceUnavailableError(err) ? 2500 : 1000;
   return Math.min(MAX_BACKOFF_MS, baseMs * 2 ** (attempt - 1) + jitterMs);
 }
 
@@ -165,6 +173,9 @@ export function formatFriendlyAiError(err: unknown): string {
   }
   if (isRateLimitError(err)) {
     return 'Batas kuota / rate limit layanan AI tercapai. Silakan jalankan ulang analisis beberapa saat lagi.';
+  }
+  if (isServiceUnavailableError(err)) {
+    return 'Layanan AI sedang padat atau sementara tidak tersedia (503). Sistem sudah mencoba ulang beberapa kali; silakan jalankan ulang analisis beberapa saat lagi.';
   }
   if (upper.includes('TIMEOUT') || upper.includes('ABORTED')) {
     return 'Permintaan analisis AI melebihi batas waktu (timeout). Silakan coba jalankan ulang analisis.';
@@ -286,7 +297,7 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
         }
         if (isModelFallbackError(err) && modelIndex + 1 < modelsToTry.length) {
           modelIndex += 1;
-          await sleep(250);
+          await sleep(computeRetryDelayMs(err, attempt));
           continue;
         }
         const backoffMs = computeRetryDelayMs(err, attempt);

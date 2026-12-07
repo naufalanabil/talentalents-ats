@@ -10,10 +10,8 @@ import {
   ExternalLink,
   RefreshCw,
   Search,
-  Trash2,
 } from 'lucide-react';
 import {
-  deleteApplication,
   fetchJob,
   fetchJobApplications,
   reanalyzeApplication,
@@ -163,27 +161,6 @@ export function HrJobCandidatesPage({
       router.refresh();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Gagal menjalankan ulang analisis.');
-    } finally {
-      setBusyAppId(null);
-    }
-  }
-
-  async function handleDeleteApplication(app: ApplicationListItem) {
-    const confirmed = window.confirm(
-      `Hapus kandidat "${app.candidateName}"? Lamaran, CV, dan hasil analisisnya akan dihapus permanen.`
-    );
-    if (!confirmed) {
-      return;
-    }
-
-    setActionError(null);
-    setBusyAppId(app.id);
-    try {
-      await deleteApplication(app.id);
-      setAllApps((currentApps) => currentApps.filter((item) => item.id !== app.id));
-      router.refresh();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Gagal menghapus kandidat.');
     } finally {
       setBusyAppId(null);
     }
@@ -505,16 +482,6 @@ export function HrJobCandidatesPage({
                               Reject
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleDeleteApplication(app)}
-                            aria-label={`Hapus kandidat ${app.candidateName}`}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hapus
-                          </button>
                           <Link
                             href={`/hr/applications/${app.id}`}
                             className="ml-auto inline-flex h-9 items-center rounded-md bg-indigo-700 px-3.5 text-xs font-semibold text-white"
@@ -677,16 +644,6 @@ export function HrJobCandidatesPage({
                                     Reject
                                   </button>
                                 )}
-
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleDeleteApplication(app)}
-                                  aria-label={`Hapus kandidat ${app.candidateName}`}
-                                  className="inline-flex h-8 items-center justify-center rounded-md border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 whitespace-nowrap hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
 
                                 <Link
                                   href={`/hr/applications/${app.id}`}

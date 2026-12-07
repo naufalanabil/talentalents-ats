@@ -128,17 +128,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
     }
   );
 
-  app.delete('/hr/jobs/:id', async (c) => {
-    const jobId = c.req.param('id');
-    const [existing] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
-    if (!existing) {
-      return c.json({ error: 'Lowongan tidak ditemukan.' }, 404);
-    }
-
-    await db.delete(jobs).where(eq(jobs.id, jobId));
-    return c.json({ ok: true, id: jobId });
-  });
-
   app.post('/jobs/:id/apply', async (c) => {
     const jobId = c.req.param('id');
     const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
@@ -307,20 +296,6 @@ export function createApiApp({ db, analyzer = defaultCvAnalyzer }: ApiDeps) {
       return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
     }
     return c.json({ application: detail });
-  });
-
-  app.delete('/hr/applications/:id', async (c) => {
-    const appId = c.req.param('id');
-    const [existing] = await db
-      .select({ id: applications.id })
-      .from(applications)
-      .where(eq(applications.id, appId));
-    if (!existing) {
-      return c.json({ error: 'Lamaran kandidat tidak ditemukan.' }, 404);
-    }
-
-    await db.delete(applications).where(eq(applications.id, appId));
-    return c.json({ ok: true, id: appId });
   });
 
   app.patch(
