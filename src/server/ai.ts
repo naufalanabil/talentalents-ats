@@ -17,13 +17,8 @@ export interface CvAnalyzer {
 }
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-// Try Gemini 3.6 first: it has a separate model quota and may remain available
-// when the Flash-Lite and newer Flash models are rate-limited.
-const FALLBACK_MODELS = [
-  'gemini-3.6-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
-] as const;
+const PREFERRED_MODEL = 'gemini-3.6-flash';
+const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MAX_CONCURRENT_ANALYSES = 1;
@@ -356,7 +351,11 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
     });
 
     const prompt = buildAnalysisPrompt(input);
-    const modelsToTry = getCandidateModels(this.model);
+    // Prefer the model that still had quota in the user's AI Studio screenshot,
+    // even when GEMINI_MODEL is set to a model whose project limit is exhausted.
+    const modelsToTry = Array.from(
+      new Set([PREFERRED_MODEL, ...getCandidateModels(this.model)])
+    );
     let modelIndex = 0;
     let lastError: unknown;
 
@@ -408,7 +407,11 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
         }
         if (isModelFallbackError(err) && modelIndex + 1 < modelsToTry.length) {
           modelIndex += 1;
-          await sleep(computeRetryDelayMs(err, attempt));
+          // A model-specific quota cannot recover by waiting on the same model;
+          // move straight to the next Gemini model with its own quota.
+          if (!isRateLimitError(err)) {
+            await sleep(computeRetryDelayMs(err, attempt));
+          }
           continue;
         }
         const backoffMs = computeRetryDelayMs(err, attempt);
