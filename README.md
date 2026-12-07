@@ -248,7 +248,7 @@ Keterangan:
 | `DATABASE_URL` | Lokasi penyimpanan database SQLite |
 | `PORT` | Port aplikasi saat dijalankan |
 
-`GEMINI_MODEL` bersifat opsional dan menggunakan model default apabila tidak ditentukan. Implementasi menyediakan fallback ke `gemini-2.5-flash-lite` sesuai konfigurasi aplikasi.
+`GEMINI_MODEL` bersifat opsional dan menggunakan model default apabila tidak ditentukan. Implementasi menyediakan fallback ke `gemini-3.5-flash-lite` sesuai konfigurasi aplikasi.
 
 Untuk pengujian lokal, model dapat diubah sesuai model yang tersedia pada akun Google AI Studio, misalnya:
 

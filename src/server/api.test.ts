@@ -409,14 +409,14 @@ test('AI retry backoff adapts to rate-limit errors and formats friendly Indonesi
 
   assert.deepEqual(getCandidateModels(''), [
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
   ]);
   assert.deepEqual(getCandidateModels('gemini-2.5-flash'), [
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
   ]);
-  assert.deepEqual(getCandidateModels('gemini-2.5-flash-lite'), [
-    'gemini-2.5-flash-lite',
+  assert.deepEqual(getCandidateModels('gemini-3.5-flash-lite'), [
+    'gemini-3.5-flash-lite',
     'gemini-2.5-flash',
   ]);
 

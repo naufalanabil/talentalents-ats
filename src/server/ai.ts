@@ -17,7 +17,7 @@ export interface CvAnalyzer {
 }
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'] as const;
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_ATTEMPTS = 3;
 const MIN_REQUEST_GAP_MS = 150;
