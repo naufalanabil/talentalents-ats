@@ -21,7 +21,7 @@ const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MAX_CONCURRENT_ANALYSES = 1;
-const MIN_REQUEST_GAP_MS = 5_000;
+const MIN_REQUEST_GAP_MS = 10_000;
 const MAX_BACKOFF_MS = 25_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
 
@@ -116,6 +116,16 @@ export function isRateLimitError(err: unknown): boolean {
   );
 }
 
+function isDailyQuotaError(err: unknown): boolean {
+  const normalized = getErrorMessage(err).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return (
+    normalized.includes('RPD') ||
+    normalized.includes('REQUESTSPERDAY') ||
+    normalized.includes('QUOTAPERDAY') ||
+    normalized.includes('DAILYQUOTA')
+  );
+}
+
 export function isServiceUnavailableError(err: unknown): boolean {
   const upper = getErrorMessage(err).toUpperCase();
   return (
@@ -193,6 +203,9 @@ export function formatFriendlyAiError(err: unknown): string {
     return 'Konfigurasi GEMINI_API_KEY belum tersedia atau tidak valid di server.';
   }
   if (isRateLimitError(err)) {
+    if (isDailyQuotaError(err)) {
+      return 'Kuota harian Gemini untuk proyek ini sudah tercapai. Analisis dapat dicoba lagi setelah kuota direset atau setelah batas proyek ditingkatkan.';
+    }
     return 'Batas kuota / rate limit layanan AI tercapai. Silakan jalankan ulang analisis beberapa saat lagi.';
   }
   if (isServiceUnavailableError(err)) {
@@ -340,12 +353,16 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
         };
       } catch (err) {
         lastError = err;
-        if (isNonRetryableError(err) || attempt === MAX_ATTEMPTS) {
+        if (
+          isNonRetryableError(err) ||
+          isDailyQuotaError(err) ||
+          attempt === MAX_ATTEMPTS
+        ) {
           break;
         }
         if (
           isRateLimitError(err) &&
-          (attempt >= 2 || (parseRetryAfterMs(err) ?? 0) > MAX_BACKOFF_MS)
+          (parseRetryAfterMs(err) ?? 0) > MAX_BACKOFF_MS
         ) {
           break;
         }
