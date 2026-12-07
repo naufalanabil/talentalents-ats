@@ -16,8 +16,8 @@ export interface CvAnalyzer {
   analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput>;
 }
 
-const DEFAULT_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+const DEFAULT_MODEL = 'gemini-2.5-flash';
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
 const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_ATTEMPTS = 3;
 const MIN_REQUEST_GAP_MS = 150;

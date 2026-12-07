@@ -234,7 +234,7 @@ Buka file `.env`, kemudian sesuaikan konfigurasi berikut:
 
 ```ini
 GEMINI_API_KEY=masukkan_api_key_gemini_di_sini
-GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_MODEL=gemini-2.5-flash
 DATABASE_URL=./data/ats.db
 PORT=3000
 ```
@@ -248,7 +248,7 @@ Keterangan:
 | `DATABASE_URL` | Lokasi penyimpanan database SQLite |
 | `PORT` | Port aplikasi saat dijalankan |
 
-`GEMINI_MODEL` bersifat opsional dan menggunakan model default apabila tidak ditentukan. Implementasi menyediakan fallback ke `gemini-3.1-flash-lite` sesuai konfigurasi aplikasi.
+`GEMINI_MODEL` bersifat opsional dan menggunakan model default apabila tidak ditentukan. Implementasi menyediakan fallback ke `gemini-2.5-flash-lite` sesuai konfigurasi aplikasi.
 
 Untuk pengujian lokal, model dapat diubah sesuai model yang tersedia pada akun Google AI Studio, misalnya:
 

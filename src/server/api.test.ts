@@ -407,13 +407,17 @@ test('AI retry backoff adapts to rate-limit errors and formats friendly Indonesi
   assert.equal(computeRetryDelayMs(retryHintErr, 1, 0), 3200);
   assert.equal(computeRetryDelayMs(timeoutErr, 1, 0), 1000);
 
-  assert.deepEqual(getCandidateModels('gemini-4-hydrogen'), [
-    'gemini-4-hydrogen',
-    'gemini-3.1-flash-lite',
+  assert.deepEqual(getCandidateModels(''), [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
   ]);
-  assert.deepEqual(getCandidateModels('gemini-3.1-flash-lite'), [
-    'gemini-3.1-flash-lite',
-    'gemini-4-hydrogen',
+  assert.deepEqual(getCandidateModels('gemini-2.5-flash'), [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+  ]);
+  assert.deepEqual(getCandidateModels('gemini-2.5-flash-lite'), [
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
   ]);
 
   assert.match(formatFriendlyAiError(rateLimitErr), /rate limit/i);
