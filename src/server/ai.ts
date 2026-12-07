@@ -17,7 +17,7 @@ export interface CvAnalyzer {
 }
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as const;
+const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
 const MAX_CONCURRENT_ANALYSES = 2;
@@ -125,11 +125,21 @@ export function isServiceUnavailableError(err: unknown): boolean {
   );
 }
 
+export function isGatewayTimeoutError(err: unknown): boolean {
+  const upper = getErrorMessage(err).toUpperCase();
+  return (
+    upper.includes('504') ||
+    upper.includes('DEADLINE_EXCEEDED') ||
+    upper.includes('GATEWAY TIMEOUT')
+  );
+}
+
 export function isModelFallbackError(err: unknown): boolean {
   const upper = getErrorMessage(err).toUpperCase();
   return (
     isRateLimitError(err) ||
     isServiceUnavailableError(err) ||
+    isGatewayTimeoutError(err) ||
     upper.includes('TIMEOUT') ||
     upper.includes('ABORTED') ||
     upper.includes('NOT_FOUND') ||
@@ -169,7 +179,7 @@ export function computeRetryDelayMs(
   }
   const baseMs = isRateLimitError(err)
     ? 2500
-    : isServiceUnavailableError(err)
+    : isServiceUnavailableError(err) || isGatewayTimeoutError(err)
       ? 500
       : 1000;
   return Math.min(MAX_BACKOFF_MS, baseMs * 2 ** (attempt - 1) + jitterMs);
@@ -187,6 +197,9 @@ export function formatFriendlyAiError(err: unknown): string {
   }
   if (isServiceUnavailableError(err)) {
     return 'Layanan AI sedang padat atau sementara tidak tersedia (503). Sistem sudah mencoba ulang beberapa kali; silakan jalankan ulang analisis beberapa saat lagi.';
+  }
+  if (isGatewayTimeoutError(err)) {
+    return 'Layanan AI belum menyelesaikan analisis tepat waktu (504). Silakan jalankan ulang analisis beberapa saat lagi.';
   }
   if (upper.includes('TIMEOUT') || upper.includes('ABORTED')) {
     return 'Permintaan analisis AI melebihi batas waktu (timeout). Silakan coba jalankan ulang analisis.';
