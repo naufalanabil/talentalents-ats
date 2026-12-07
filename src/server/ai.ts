@@ -16,7 +16,7 @@ export interface CvAnalyzer {
   analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput>;
 }
 
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_MODEL = 'gemini-4-hydrogen';
 const SECONDARY_MODEL = 'gemini-3.6-flash';
 const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -379,7 +379,10 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
               responseMimeType: 'application/json',
               responseSchema: ANALYSIS_RESPONSE_SCHEMA,
               thinkingConfig: {
-                thinkingLevel: ThinkingLevel.MINIMAL,
+                thinkingLevel:
+                  currentModel.startsWith('gemini-4-') || currentModel === 'gemini-3.8-flash'
+                    ? ThinkingLevel.LOW
+                    : ThinkingLevel.MINIMAL,
                 includeThoughts: false,
               },
             },
