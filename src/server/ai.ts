@@ -20,9 +20,9 @@ const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_ATTEMPTS = 3;
-const MAX_CONCURRENT_ANALYSES = 2;
-const MIN_REQUEST_GAP_MS = 150;
-const MAX_BACKOFF_MS = 10_000;
+const MAX_CONCURRENT_ANALYSES = 1;
+const MIN_REQUEST_GAP_MS = 5_000;
+const MAX_BACKOFF_MS = 25_000;
 const MAX_CV_PROMPT_CHARS = 10_000;
 
 const SYSTEM_INSTRUCTION = [
@@ -165,7 +165,7 @@ export function parseRetryAfterMs(err: unknown): number | null {
   if (!match) return null;
   const seconds = Number(match[1]);
   if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  return Math.min(MAX_BACKOFF_MS, Math.max(300, Math.ceil(seconds * 1000)));
+  return Math.max(300, Math.ceil(seconds * 1000));
 }
 
 export function computeRetryDelayMs(
@@ -178,7 +178,7 @@ export function computeRetryDelayMs(
     return Math.min(MAX_BACKOFF_MS, hintedMs + jitterMs);
   }
   const baseMs = isRateLimitError(err)
-    ? 2500
+    ? 10_000
     : isServiceUnavailableError(err) || isGatewayTimeoutError(err)
       ? 500
       : 1000;
@@ -341,6 +341,12 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
       } catch (err) {
         lastError = err;
         if (isNonRetryableError(err) || attempt === MAX_ATTEMPTS) {
+          break;
+        }
+        if (
+          isRateLimitError(err) &&
+          (attempt >= 2 || (parseRetryAfterMs(err) ?? 0) > MAX_BACKOFF_MS)
+        ) {
           break;
         }
         if (isModelFallbackError(err) && modelIndex + 1 < modelsToTry.length) {

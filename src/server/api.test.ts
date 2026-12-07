@@ -402,8 +402,8 @@ test('AI retry backoff adapts to rate-limit errors and formats friendly Indonesi
   assert.equal(isRateLimitError(rateLimitErr), true);
   assert.equal(isRateLimitError(timeoutErr), false);
 
-  assert.equal(computeRetryDelayMs(rateLimitErr, 1, 0), 2500);
-  assert.equal(computeRetryDelayMs(rateLimitErr, 2, 0), 5000);
+  assert.equal(computeRetryDelayMs(rateLimitErr, 1, 0), 10000);
+  assert.equal(computeRetryDelayMs(rateLimitErr, 2, 0), 20000);
   assert.equal(parseRetryAfterMs(retryHintErr), 3200);
   assert.equal(computeRetryDelayMs(retryHintErr, 1, 0), 3200);
   assert.equal(computeRetryDelayMs(timeoutErr, 1, 0), 1000);
