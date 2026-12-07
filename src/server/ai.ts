@@ -16,9 +16,9 @@ export interface CvAnalyzer {
   analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput>;
 }
 
-const DEFAULT_MODEL = 'gemini-3.8-flash';
-const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
-const REQUEST_TIMEOUT_MS = 12_000;
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'] as const;
+const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ATTEMPTS = 4;
 const MIN_REQUEST_GAP_MS = 150;
 const MAX_BACKOFF_MS = 10_000;
@@ -129,13 +129,20 @@ export function isModelFallbackError(err: unknown): boolean {
   return (
     isRateLimitError(err) ||
     isServiceUnavailableError(err) ||
+    upper.includes('TIMEOUT') ||
+    upper.includes('ABORTED') ||
     upper.includes('NOT_FOUND') ||
     upper.includes('404')
   );
 }
 
 export function getCandidateModels(primaryModel: string): string[] {
-  const cleaned = primaryModel.trim() || DEFAULT_MODEL;
+  const configuredModel = primaryModel.trim();
+  const cleaned =
+    configuredModel === 'gemini-2.5-flash' ||
+    configuredModel === 'gemini-2.5-flash-lite'
+      ? DEFAULT_MODEL
+      : configuredModel || DEFAULT_MODEL;
   return Array.from(new Set([cleaned, ...FALLBACK_MODELS]));
 }
 
@@ -224,7 +231,7 @@ function buildAnalysisPrompt(input: AnalyzeCvInput): string {
 
 export class GeminiCvAnalyzer implements CvAnalyzer {
   private readonly model: string;
-  private pacingQueue: Promise<void> = Promise.resolve();
+  private analysisQueue: Promise<void> = Promise.resolve();
   private lastCallTimestamp = 0;
 
   constructor(model?: string) {
@@ -232,18 +239,20 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
   }
 
   private async waitForPacingSlot(): Promise<void> {
-    const slot = this.pacingQueue.then(async () => {
-      const elapsed = Date.now() - this.lastCallTimestamp;
-      if (elapsed < MIN_REQUEST_GAP_MS) {
-        await sleep(MIN_REQUEST_GAP_MS - elapsed);
-      }
-      this.lastCallTimestamp = Date.now();
-    });
-    this.pacingQueue = slot.catch(() => undefined);
-    await slot;
+    const elapsed = Date.now() - this.lastCallTimestamp;
+    if (elapsed < MIN_REQUEST_GAP_MS) {
+      await sleep(MIN_REQUEST_GAP_MS - elapsed);
+    }
+    this.lastCallTimestamp = Date.now();
   }
 
   async analyze(input: AnalyzeCvInput): Promise<AiAnalysisOutput> {
+    const queuedAnalysis = this.analysisQueue.then(() => this.analyzeWithRetries(input));
+    this.analysisQueue = queuedAnalysis.then(() => undefined, () => undefined);
+    return queuedAnalysis;
+  }
+
+  private async analyzeWithRetries(input: AnalyzeCvInput): Promise<AiAnalysisOutput> {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       throw new Error('GEMINI_API_KEY belum dikonfigurasi pada environment server.');
@@ -252,6 +261,8 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        timeout: REQUEST_TIMEOUT_MS - 2_000,
+        retryOptions: { attempts: 1 },
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -276,6 +287,7 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
               systemInstruction: SYSTEM_INSTRUCTION,
               responseMimeType: 'application/json',
               responseSchema: ANALYSIS_RESPONSE_SCHEMA,
+              thinkingConfig: { thinkingLevel: 'minimal', includeThoughts: false },
             },
           }),
           REQUEST_TIMEOUT_MS

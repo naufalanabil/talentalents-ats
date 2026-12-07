@@ -26,6 +26,6 @@ ENV DATABASE_URL=/app/data/ats.db
 ENV TURSO_DATABASE_URL=""
 ENV TURSO_AUTH_TOKEN=""
 ENV GEMINI_API_KEY=""
-ENV GEMINI_MODEL="gemini-2.5-flash"
+ENV GEMINI_MODEL="gemini-3.5-flash-lite"
 
 CMD ["./node_modules/.bin/tsx", "src/server/standalone.ts"]
