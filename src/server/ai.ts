@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   parseAndValidateAnalysisOutput,
   sanitizeCvTextForPrompt,
@@ -287,7 +287,10 @@ export class GeminiCvAnalyzer implements CvAnalyzer {
               systemInstruction: SYSTEM_INSTRUCTION,
               responseMimeType: 'application/json',
               responseSchema: ANALYSIS_RESPONSE_SCHEMA,
-              thinkingConfig: { thinkingLevel: 'minimal', includeThoughts: false },
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.MINIMAL,
+                includeThoughts: false,
+              },
             },
           }),
           REQUEST_TIMEOUT_MS
