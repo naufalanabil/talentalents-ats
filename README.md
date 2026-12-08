@@ -560,6 +560,8 @@ Copy-Item .env.example .env
 
 Isi `GEMINI_API_KEY` di `.env` dengan API key Anda. Simpan key hanya di file `.env` lokal; jangan masukkan API key asli ke README atau unggah file `.env` ke GitHub.
 
+Docker menggunakan SQLite lokal di volume `ats_data` secara default. Variabel `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` yang mungkin sudah dipakai untuk deployment tidak otomatis digunakan oleh Docker lokal. Jika memang ingin Docker terhubung ke database Turso, isi `DOCKER_TURSO_DATABASE_URL` dan `DOCKER_TURSO_AUTH_TOKEN` di `.env`; jika tidak, biarkan kosong.
+
 ### Langkah 1 — Menjalankan Pertama Kali
 
 Pastikan Docker Desktop sudah terbuka dan status Docker Engine menunjukkan **Running**. Buka PowerShell di direktori utama repository, lalu jalankan:
